@@ -181,7 +181,7 @@ describe('网页面板', () => {
     expect(element.executeJavaScript.mock.calls[0][0]).toContain('"hello"')
   })
 
-  it('页面里找不到输入框时安静降级:只试一次,不抛错', async () => {
+  it('页面里一直找不到输入框时,重试到上限后安静降级', async () => {
     setupApi(makeSettings({ webPanelOpen: true }))
     renderPanel()
     await waitFor(() => expect(webviewEl()).not.toBeNull())
@@ -197,8 +197,9 @@ describe('网页面板', () => {
       window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'x' } }))
     })
 
-    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalledTimes(1))
-    // 失败即止:不再补一次其它策略,也不把错误抛给用户(剪贴板里已经有内容)
-    expect(element.executeJavaScript).toHaveBeenCalledTimes(1)
+    // 加载完但输入框还没渲染时会对 not-found 重试(默认 6 次),到上限就停:
+    // 不抛错、不再继续轮询,剪贴板里已经有内容
+    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalledTimes(6), { timeout: 5000 })
+    expect(screen.getByText('DeepSeek')).toBeTruthy()
   })
 })

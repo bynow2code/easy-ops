@@ -19,7 +19,7 @@ import {
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
-import { buildFillScript, parseFillResult } from '../utils/fillComposer'
+import { fillWithRetry } from '../utils/fillComposer'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -36,16 +36,20 @@ type WebviewElement = HTMLElement & {
  * 把文本填进当前页面的输入框 —— 完全在页面上下文里完成(见 utils/fillComposer.ts)。
  * 不走 CDP、不需要窗口焦点:用户点的是终端卡片上的按钮,焦点通常还在主窗口,
  * 依赖 webContents 焦点的方案(Input.insertText / 模拟粘贴键)在这种场景下不生效。
+ *
+ * 首次展开时页面往往还在加载,所以这里不是「试一次就放弃」,而是等 dom-ready
+ * 之后对「还没找到输入框」重试几次(SPA 渲染输入框比 dom-ready 晚一步)。
  */
-async function fillComposer(element: WebviewElement, text: string): Promise<boolean> {
+async function fillComposer(
+  element: WebviewElement,
+  text: string,
+  shouldAbort?: () => boolean
+): Promise<boolean> {
   if (!element.executeJavaScript) return false
-  // 页面还在加载时 DOM 基本是空的,这时候找输入框必然落空
-  if (element.isLoading?.()) return false
 
-  const raw = await element.executeJavaScript(buildFillScript(text))
-  const result = parseFillResult(raw)
+  const result = await fillWithRetry(element, text, { shouldAbort })
   if (!result.ok) {
-    // 降级是预期路径,不弹窗;留一条日志,方便下次区分「没找到输入框」还是「被编辑器拒绝」
+    // 降级是预期路径,不弹窗;留一条日志,方便下次区分「加载超时」「没找到输入框」与「被拒绝」
     console.warn('[EasyOps] 自动填入未生效:', result.reason, result.tag ?? '')
     return false
   }
@@ -88,6 +92,9 @@ export function WebPanel(): JSX.Element | null {
 
   const rootRef = useRef<HTMLDivElement>(null)
   const webviewRef = useRef<WebviewElement>(null)
+  // 每次「问 AI」递增:上一轮还在等 dom-ready 时,新一轮要能立刻把它掐掉,
+  // 否则慢加载的旧请求会在新请求之后写入,把新文本盖回去
+  const fillTokenRef = useRef(0)
   // 已落盘的基线「open|ratio」:与 Workspace 的 lastWrittenRef 同款守卫,
   // 避免 loaded 翻 true 时把从未被用户动过的值幂等回写一次
   const lastWrittenRef = useRef<string | null>(null)
@@ -126,7 +133,9 @@ export function WebPanel(): JSX.Element | null {
       window.setTimeout(() => {
         const element = webviewRef.current
         if (!element) return
-        fillComposer(element, text)
+        const token = fillTokenRef.current + 1
+        fillTokenRef.current = token
+        fillComposer(element, text, () => fillTokenRef.current !== token)
           .then((ok) => {
             // 失败不额外提示,也不覆盖「已复制」那条:用户手里已经有内容了
             if (!ok) return

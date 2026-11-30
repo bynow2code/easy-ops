@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { buildFillScript, parseFillResult } from '../../src/renderer/src/utils/fillComposer'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  buildFillScript,
+  fillWithRetry,
+  parseFillResult,
+  type FillTarget
+} from '../../src/renderer/src/utils/fillComposer'
 
 describe('buildFillScript', () => {
   it('文本以 JSON 字面量嵌入,引号与换行不会把脚本拼坏', () => {
@@ -75,5 +80,121 @@ describe('parseFillResult', () => {
 
   it('保留失败原因,便于下次定位', () => {
     expect(parseFillResult(JSON.stringify({ ok: false, reason: 'not-found' })).reason).toBe('not-found')
+  })
+})
+
+interface FakeTarget extends FillTarget {
+  emit: (type: string) => void
+}
+
+function makeTarget(overrides: Partial<FillTarget> = {}): FakeTarget {
+  const listeners = new Map<string, () => void>()
+  return {
+    isLoading: () => false,
+    addEventListener: (type: string, listener: () => void) => {
+      listeners.set(type, listener)
+    },
+    removeEventListener: (type: string) => {
+      listeners.delete(type)
+    },
+    executeJavaScript: async () => JSON.stringify({ ok: true, strategy: 'native-setter' }),
+    emit: (type: string) => listeners.get(type)?.(),
+    ...overrides
+  }
+}
+
+describe('fillWithRetry:首次展开时页面还没加载完', () => {
+  it('页面已经加载完时直接注入,不做多余等待', async () => {
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true, strategy: 'native-setter' }))
+    const result = await fillWithRetry(makeTarget({ executeJavaScript }), 'hello')
+
+    expect(result.ok).toBe(true)
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('加载中时等 dom-ready 再注入,而不是直接放弃', async () => {
+    let loading = true
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true, strategy: 'execCommand' }))
+    const target = makeTarget({ isLoading: () => loading, executeJavaScript })
+
+    const pending = fillWithRetry(target, 'hello', { loadTimeoutMs: 1000 })
+    expect(executeJavaScript).not.toHaveBeenCalled()
+
+    loading = false
+    target.emit('dom-ready')
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('一直加载不完就认输(load-timeout),不无限等', async () => {
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true }))
+    const result = await fillWithRetry(makeTarget({ isLoading: () => true, executeJavaScript }), 'x', {
+      loadTimeoutMs: 15
+    })
+
+    expect(result.reason).toBe('load-timeout')
+    expect(executeJavaScript).not.toHaveBeenCalled()
+  })
+
+  it('加载完但输入框还没渲染出来时,对 not-found 重试', async () => {
+    const executeJavaScript = vi
+      .fn()
+      .mockResolvedValueOnce(JSON.stringify({ ok: false, reason: 'not-found' }))
+      .mockResolvedValueOnce(JSON.stringify({ ok: true, strategy: 'native-setter' }))
+
+    const result = await fillWithRetry(makeTarget({ executeJavaScript }), 'x', {
+      attempts: 3,
+      sleep: async () => undefined
+    })
+
+    expect(result.ok).toBe(true)
+    expect(executeJavaScript).toHaveBeenCalledTimes(2)
+  })
+
+  it('一直找不到就按 attempts 次停手', async () => {
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: false, reason: 'not-found' }))
+
+    const result = await fillWithRetry(makeTarget({ executeJavaScript }), 'x', {
+      attempts: 3,
+      sleep: async () => undefined
+    })
+
+    expect(result.reason).toBe('not-found')
+    expect(executeJavaScript).toHaveBeenCalledTimes(3)
+  })
+
+  it('非 not-found 的失败不重试(编辑器拒绝、返回值异常,再试也一样)', async () => {
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: false, reason: 'bad-response' }))
+
+    const result = await fillWithRetry(makeTarget({ executeJavaScript }), 'x', {
+      attempts: 5,
+      sleep: async () => undefined
+    })
+
+    expect(result.reason).toBe('bad-response')
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('新一轮请求会掐掉还在等待的旧请求', async () => {
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true }))
+    const target = makeTarget({ isLoading: () => true, executeJavaScript })
+
+    let aborted = false
+    const pending = fillWithRetry(target, 'x', {
+      loadTimeoutMs: 500,
+      shouldAbort: () => aborted
+    })
+
+    aborted = true
+    target.emit('dom-ready')
+
+    await expect(pending).resolves.toMatchObject({ reason: 'aborted' })
+    expect(executeJavaScript).not.toHaveBeenCalled()
+  })
+
+  it('没有 executeJavaScript 时直接失败,不抛错', async () => {
+    const result = await fillWithRetry(makeTarget({ executeJavaScript: undefined }), 'x')
+    expect(result.reason).toBe('no-target')
   })
 })

@@ -60,11 +60,11 @@ src/
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
 - **网页面板用 `<webview>` + 逐站点 `persist:` 分区**：webview 是独立 webContents，不受 `X-Frame-Options` / CSP `frame-ancestors` 约束（换成 iframe 会被这些头直接挡死，这是选型的唯一理由）。安全闸门在 `window.ts` 的 `will-attach-webview`：剥掉 preload、禁 Node、强制 contextIsolation/sandbox，且只放行 http(s)。分区名由站点 id 拼成（`persist:easyops-web-<id>`）——**改 id 等于换一份登录态**，所以站点 id 只允许 `[a-z0-9-]` 且落盘后不要动。站点列表的清洗只有 `shared/webPanel.ts` 一处（读盘、写盘 patch、配置导入三路共用）。
-- **自动填入完全在页面上下文里做（`executeJavaScript`），不走 CDP**：真机验证过 `Input.insertText` 不生效——用户点的是终端卡片，webview 的 webContents 没有系统焦点，协议级输入被丢弃；且每次插入都要 attach/detach 调试器，与 DevTools 互斥。`utils/fillComposer.ts` 按输入框种类分三条路，可靠性递减：① textarea/input 用原生 setter 覆盖 `value` 再派发 `input`（React 受控组件只认这条，**直接赋 `.value` 不会触发 onChange**）；② contenteditable 全选后 `execCommand('insertText')`（触发 beforeinput/input）；③ 合成 `paste` 事件 + DataTransfer 兜底。统一是**覆盖**语义，连点两次不会叠成两份。失败时 `console.warn` 出 reason/tag，用来区分「选择器没命中」与「编辑器拒绝」。
+- **自动填入完全在页面上下文里做（`executeJavaScript`），不走 CDP**：真机验证过 `Input.insertText` 不生效——用户点的是终端卡片，webview 的 webContents 没有系统焦点，协议级输入被丢弃；且每次插入都要 attach/detach 调试器，与 DevTools 互斥。`utils/fillComposer.ts` 按输入框种类分三条路，可靠性递减：① textarea/input 用原生 setter 覆盖 `value` 再派发 `input`（React 受控组件只认这条，**直接赋 `.value` 不会触发 onChange**）；② contenteditable 全选后 `execCommand('insertText')`（触发 beforeinput/input）；③ 合成 `paste` 事件 + DataTransfer 兜底。统一是**覆盖**语义，连点两次不会叠成两份。失败时 `console.warn` 出 reason/tag，用来区分「选择器没命中」与「编辑器拒绝」。首次展开网页面板时页面还在加载是常态，所以注入不是「试一次就放弃」：先等 webview 的 `dom-ready`（上限 8s），再对 `not-found` 重试（默认 6 次 × 300ms，覆盖 SPA 渲染输入框的延迟）；非 `not-found` 的失败立即返回。每次「问 AI」会递增一个 token，旧的那轮在等待中被 `shouldAbort` 掐掉，避免慢加载的旧请求把新文本盖回去。
 
 ## 测试
 
-vitest，**48 个测试文件、共 618 个用例**（2026-11 实测全绿），分两套环境：
+vitest，**48 个测试文件、共 626 个用例**（2026-11 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部
