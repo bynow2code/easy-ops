@@ -303,19 +303,20 @@ export function WebPanel(): JSX.Element | null {
         style={
           floating
             ? {
-                // 最大化时贴底浮层:全宽、高度取 ratio(相对视口),盖在终端层之上
+                // 最大化时贴底浮层:与正常模式同一张卡片视觉(圆角 + 描边 + 投影),
+                // 左右下各留 10px,否则底部两个圆角会露出终端背景、像被切了一刀
                 position: 'fixed',
-                left: 0,
-                right: 0,
-                bottom: 0,
+                left: 10,
+                right: 10,
+                bottom: 10,
                 zIndex: 1001,
                 height: open ? `${ratio}vh` : HEADER_HEIGHT,
                 display: 'flex',
                 flexDirection: 'column',
                 minHeight: 0,
                 border: '1px solid var(--app-hairline-strong)',
-                borderBottom: 'none',
-                borderRadius: 0,
+                borderRadius: 'var(--app-radius-lg)',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
                 overflow: 'hidden',
                 background: 'var(--color-bg-container)'
               }

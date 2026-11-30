@@ -174,9 +174,11 @@ describe('网页面板', () => {
 
     const panel = screen.getByTestId('web-panel')
     expect(panel.style.position).toBe('fixed')
-    expect(panel.style.bottom).toBe('0px')
+    expect(panel.style.bottom).toBe('10px')
     // 必须高于终端最大化层的 1000,否则还是被盖
     expect(panel.style.zIndex).toBe('1001')
+    // 浮层也要保持卡片视觉:圆角不能被抹平成直角
+    expect(panel.style.borderRadius).toContain('radius')
   })
 
   it('事件带文本时,把注入脚本送进页面上下文(不依赖窗口焦点)', async () => {
