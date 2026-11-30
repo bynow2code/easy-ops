@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WEB_PANEL_MIN_CONTENT_HEIGHT, DEFAULT_WEB_PANEL_RATIO } from '../../src/shared/webPanel'
 import {
@@ -43,5 +45,17 @@ describe('webPanelRatioFromPixels:拖动下限按像素夹', () => {
 describe('面板几何:内容区与面板的高度下限一致', () => {
   it('面板下限 = 内容区下限 + 头部 38 + 上下边框 2', () => {
     expect(WEB_PANEL_MIN_HEIGHT).toBe(WEB_PANEL_MIN_CONTENT_HEIGHT + 38 + 2)
+  })
+
+  it('webview 用 inset 贴合容器,不用百分比高度', () => {
+    // 父容器高度来自 flex + minHeight(非显式 height),height:100% 会退化成 auto,
+    // webview 内部页面按更大的视口排版 → 内容被裁、没有滚动条、滚不动
+    const src = readFileSync(
+      resolve(__dirname, '../../src/renderer/src/components/WebPanel.tsx'),
+      'utf8'
+    )
+    expect(src).toMatch(/position:\s*'absolute',\s*inset:\s*0/)
+    // 不能再用 width/height 100% 那套
+    expect(src).not.toContain("width: '100%', height: '100%', display: 'inline-flex'")
   })
 })

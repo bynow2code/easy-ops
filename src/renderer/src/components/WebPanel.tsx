@@ -428,7 +428,12 @@ export function WebPanel(): JSX.Element | null {
               partition={webPanelPartition(site.id)}
               src={site.url}
               {...ALLOW_POPUPS}
-              style={{ width: '100%', height: '100%', display: 'inline-flex' }}
+              // absolute + inset 而不是 width/height 100%:父容器高度来自 flex+minHeight,
+              // 不是显式 height,百分比高度会退化成 auto —— webview 拿到默认高度后
+              // 内部页面按更大的视口排版,内容超出容器却被 overflow:hidden 裁掉,
+              // 表现为「面板能看见消息但滚不动、也没有滚动条」。inset:0 让 webview
+              // 精确贴合容器,页面才知道真实视口高度、正常出滚动条
+              style={{ position: 'absolute', inset: 0, display: 'inline-flex' }}
             />
             {failed ? (
               <div
