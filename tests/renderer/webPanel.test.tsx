@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from 'antd'
 import { installJsdomShims } from './jsdomShims'
 import { WebPanel } from '../../src/renderer/src/components/WebPanel'
+import { WEB_PANEL_OPEN_EVENT } from '../../src/renderer/src/utils/appEvents'
 import { defaultWebPanelSites } from '../../src/shared/webPanel'
 import type { Settings } from '../../src/shared/types'
 
@@ -78,14 +79,34 @@ describe('网页面板', () => {
     expect(webviewEl()?.getAttribute('partition')).toBe('persist:easyops-web-deepseek')
   })
 
-  it('再次点击折叠,webview 被卸载', async () => {
+  it('折叠只隐藏不卸载 —— 重新展开不会重新加载页面、丢上下文', async () => {
     setupApi(makeSettings({ webPanelOpen: true }))
     renderPanel()
 
     await waitFor(() => expect(webviewEl()).not.toBeNull())
     fireEvent.click(screen.getByLabelText('收起网页面板'))
 
-    await waitFor(() => expect(webviewEl()).toBeNull())
+    // 规格反转(2026-11-30):折叠不再卸载 webview。jsdom 没有布局,
+    // 只能断言到「元素还在、靠祖先容器的 display:none 隐藏」这一层
+    const webview = webviewEl() as HTMLElement | null
+    expect(webview).not.toBeNull()
+    expect(webview?.parentElement?.style.display).toBe('none')
+  })
+
+  it('收到展开事件(复制上下文问 AI)时自动展开', async () => {
+    setupApi(makeSettings())
+    renderPanel()
+
+    expect(await screen.findByText('DeepSeek')).toBeTruthy()
+    // 从未展开过:不该在启动时白拉一个渲染进程
+    expect(webviewEl()).toBeNull()
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT))
+    })
+
+    await waitFor(() => expect(webviewEl()).not.toBeNull())
+    expect(webviewEl()?.getAttribute('src')).toBe('https://chat.deepseek.com/')
   })
 
   it('切换站点后加载新地址,并把选择落盘', async () => {

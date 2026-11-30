@@ -18,10 +18,21 @@ import {
 } from '../../../shared/webPanel'
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
-import type { WebviewElement } from '../types/webview'
+import { WEB_PANEL_OPEN_EVENT } from '../utils/appEvents'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
+
+/** webview 元素上实际会用到的原生方法:React 自带的 HTMLWebViewElement 里没有 reload */
+type WebviewElement = HTMLElement & { reload?: () => void; getURL?: () => string }
+
+/**
+ * allowpopups 必须作为字符串进 DOM。
+ * @types/react 把它声明成 boolean,但 React DOM 把它当自定义属性,传 true 会在控制台告警
+ * 且属性根本落不到元素上(webview 于是不认这个开关)。断言成类型需要的 boolean、
+ * 实际塞字符串 —— Electron 只检查属性是否存在。
+ */
+const ALLOW_POPUPS = { allowpopups: 'true' } as unknown as { allowpopups?: boolean }
 
 /**
  * 终端列下沿的网页面板。
@@ -40,6 +51,13 @@ export function WebPanel(): JSX.Element | null {
   const [ratio, setRatio] = useState(DEFAULT_WEB_PANEL_RATIO)
   const [siteModalOpen, setSiteModalOpen] = useState(false)
   const [failed, setFailed] = useState(false)
+  /**
+   * 是否已经创建过 webview。
+   * 折叠时只隐藏、不卸载 —— 否则每次展开都要重新加载页面,对话上下文全丢。
+   * 但也不能一直挂载:默认收起的人不该在启动时白白拉起一个 Chromium 渲染进程。
+   * 所以「首次展开」是唯一的分界点。
+   */
+  const [everOpened, setEverOpened] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const webviewRef = useRef<WebviewElement>(null)
@@ -54,6 +72,7 @@ export function WebPanel(): JSX.Element | null {
         setSites(settings.webPanelSites)
         setSiteId(resolveWebPanelSite(settings.webPanelSites, settings.webPanelSiteId)?.id ?? '')
         setOpen(settings.webPanelOpen)
+        setEverOpened(settings.webPanelOpen)
         setRatio(settings.webPanelRatio)
         lastWrittenRef.current = `${settings.webPanelOpen}|${settings.webPanelRatio}`
         setLoaded(true)
@@ -67,6 +86,19 @@ export function WebPanel(): JSX.Element | null {
         setLoaded(true)
       })
   }, [])
+
+  // 终端卡片「复制上下文问 AI」复制完会派这个事件:把面板拉出来,用户直接粘贴。
+  // 已经展开时 setOpen(true) 是空操作,不会打断当前页面
+  useEffect(() => {
+    const openPanel = (): void => setOpen(true)
+    window.addEventListener(WEB_PANEL_OPEN_EVENT, openPanel)
+    return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, openPanel)
+  }, [])
+
+  // 一旦展开过就不再卸载内容区(见 everOpened 注释)
+  useEffect(() => {
+    if (open) setEverOpened(true)
+  }, [open])
 
   // 开合与高度防抖 300ms 落盘:拖动过程中不必每帧写一次
   useEffect(() => {
@@ -255,66 +287,71 @@ export function WebPanel(): JSX.Element | null {
           />
         </div>
 
-        {open ? (
-          site ? (
-            <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-              {/* key 用站点 id:切换站点时重建 webview,不带着上一个站点的前进/后退历史。
-                  partition 必须排在 src 前面 —— React 按 props 顺序设置属性,先设 src 的话
-                  webview 会先用默认会话发起一次加载,再切到目标分区重来(白屏一下)。
-                  allowpopups 只让新窗口请求发得出来(@types/react 已把它声明成 boolean),
-                  真正的窗口由主进程 setWindowOpenHandler 拦下并转交系统浏览器,
-                  不会在应用内堆出无地址栏的窗口 */}
-              <webview
-                ref={webviewRef}
-                key={site.id}
-                partition={webPanelPartition(site.id)}
-                src={site.url}
-                allowpopups={true}
-                style={{ width: '100%', height: '100%', display: 'inline-flex' }}
-              />
-              {failed ? (
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 10,
-                    background: 'var(--color-bg-container)'
-                  }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    页面加载失败,可能是网络或站点不可达
-                  </Typography.Text>
-                  <Button size="small" onClick={reload}>
-                    重试
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10
-              }}
-            >
-              <GlobalOutlined style={{ fontSize: 24, opacity: 0.35 }} />
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                还没有站点,添加一个网页就能在这里打开
-              </Typography.Text>
-              <Button size="small" onClick={() => setSiteModalOpen(true)}>
-                添加站点
-              </Button>
-            </div>
-          )
+        {site && (open || everOpened) ? (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              position: 'relative',
+              // 折叠只隐藏、不卸载:webview 常驻,重新展开不会重新加载页面、丢掉对话上下文
+              display: open ? 'flex' : 'none'
+            }}
+          >
+            {/* key 用站点 id:切换站点时重建 webview,不带着上一个站点的前进/后退历史。
+                partition 必须排在 src 前面 —— React 按 props 顺序设置属性,先设 src 的话
+                webview 会先用默认会话发起一次加载,再切到目标分区重来(白屏一下)。
+                allowpopups 必须写成字符串(见 ALLOW_POPUPS),真正的窗口由主进程
+                setWindowOpenHandler 拦下并转交系统浏览器,不会在应用内堆出窗口 */}
+            <webview
+              ref={webviewRef}
+              key={site.id}
+              partition={webPanelPartition(site.id)}
+              src={site.url}
+              {...ALLOW_POPUPS}
+              style={{ width: '100%', height: '100%', display: 'inline-flex' }}
+            />
+            {failed ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  background: 'var(--color-bg-container)'
+                }}
+              >
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  页面加载失败,可能是网络或站点不可达
+                </Typography.Text>
+                <Button size="small" onClick={reload}>
+                  重试
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : open ? (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10
+            }}
+          >
+            <GlobalOutlined style={{ fontSize: 24, opacity: 0.35 }} />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              还没有站点,添加一个网页就能在这里打开
+            </Typography.Text>
+            <Button size="small" onClick={() => setSiteModalOpen(true)}>
+              添加站点
+            </Button>
+          </div>
         ) : null}
       </div>
 

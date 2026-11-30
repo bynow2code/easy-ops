@@ -7,14 +7,28 @@ import { installJsdomShims } from './jsdomShims'
 // active 必须透出来:卡片层不再有视觉标记之后,「谁是激活」只剩这条 prop 往下传
 // (它触发 term.focus() → 光标闪烁);mock 把它丢掉的话,删掉传递也不会红
 vi.mock('../../src/renderer/src/components/TerminalView', () => ({
-  TerminalView: ({ runId, active }: { runId: string; active: boolean }): JSX.Element => (
-    <div data-testid={`view-${runId}`} data-active={String(active)} />
-  )
+  TerminalView: ({
+    runId,
+    active,
+    onRegisterReader
+  }: {
+    runId: string
+    active: boolean
+    onRegisterReader?: (runId: string, reader: (() => string) | null) => void
+  }): JSX.Element => {
+    // 替身不渲染 xterm,但「复制上下文问 AI」需要有东西可读:
+    // 渲染期注册一个固定内容的 reader(实现里只写 ref,不触发 setState)
+    onRegisterReader?.(runId, () => 'mock line 1\nmock line 2')
+    return <div data-testid={`view-${runId}`} data-active={String(active)} />
+  }
 }))
 
 import { TerminalDock } from '../../src/renderer/src/components/TerminalDock'
 import { useTerminalStore, type TerminalSessionView } from '../../src/renderer/src/store/useTerminalStore'
+import { useAppStore } from '../../src/renderer/src/store/useAppStore'
+import { WEB_PANEL_OPEN_EVENT } from '../../src/renderer/src/utils/appEvents'
 import { ThemeProvider } from '../../src/renderer/src/theme/provider'
+import type { Script } from '../../src/shared/types'
 
 const session = (runId: string, title: string): TerminalSessionView => ({
   runId,
@@ -26,6 +40,7 @@ const session = (runId: string, title: string): TerminalSessionView => ({
 
 interface ApiMock {
   pty: Record<string, ReturnType<typeof vi.fn>>
+  clipboard: { writeText: ReturnType<typeof vi.fn> }
 }
 
 function setupApi(): ApiMock {
@@ -38,7 +53,8 @@ function setupApi(): ApiMock {
       closeAll: vi.fn(async () => undefined),
       write: vi.fn(async () => undefined),
       resize: vi.fn(async () => undefined)
-    }
+    },
+    clipboard: { writeText: vi.fn() }
   }
   ;(window as unknown as { api: ApiMock }).api = api
   return api
@@ -100,6 +116,8 @@ function scrollListTo(list: HTMLDivElement, value: number): void {
 beforeEach(() => {
   installJsdomShims()
   useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
+  // 脚本store 也被「复制上下文问 AI」读取,不清会让上一个用例的脚本串进来
+  useAppStore.setState({ scripts: [] })
 })
 
 afterEach(() => {
@@ -542,5 +560,59 @@ describe('回到顶部按钮', () => {
       const tip = document.querySelector('.ant-tooltip')
       expect(tip === null || tip.classList.contains('ant-tooltip-hidden')).toBe(true)
     })
+  })
+})
+
+describe('复制上下文问 AI', () => {
+  const script = (over: Partial<Script> = {}): Script => ({
+    id: 's-r1',
+    name: 'deploy',
+    content: 'echo hi',
+    groupId: null,
+    shellId: null,
+    order: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...over
+  })
+
+  it('把脚本内容与终端输出写进剪贴板,并请求展开网页面板', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'deploy #1')],
+      activeRunId: 'r1',
+      maximizedRunId: null
+    })
+    useAppStore.setState({ scripts: [script()] })
+
+    const opened = vi.fn()
+    window.addEventListener(WEB_PANEL_OPEN_EVENT, opened)
+
+    renderDockInApp()
+    fireEvent.contextMenu(screen.getByTestId('card-head-r1'))
+    fireEvent.click(menuItem('复制上下文问 AI'))
+
+    await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalledTimes(1))
+    const text = api.clipboard.writeText.mock.calls[0][0] as string
+    expect(text).toContain('echo hi')
+    expect(text).toContain('mock line 1')
+    expect(text).toContain('- 脚本:deploy')
+    expect(opened).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(WEB_PANEL_OPEN_EVENT, opened)
+  })
+
+  it('脚本找不到时只带终端输出,不会产出半个空串', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({ sessions: [session('r9', 'orphan')], activeRunId: 'r9', maximizedRunId: null })
+
+    renderDockInApp()
+    fireEvent.contextMenu(screen.getByTestId('card-head-r9'))
+    fireEvent.click(menuItem('复制上下文问 AI'))
+
+    await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
+    const text = api.clipboard.writeText.mock.calls[0][0] as string
+    expect(text).not.toContain('【脚本内容】')
+    expect(text).toContain('mock line 1')
   })
 })

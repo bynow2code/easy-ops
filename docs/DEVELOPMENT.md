@@ -46,8 +46,8 @@ src/
 │       ├── settings/          # shellOverride：shell 下拉选项与失效值判定（纯函数）
 │       ├── editor/            # shellKeywords：命令补全词表
 │       ├── theme/             # 主题三态与 CSS 变量注入
-│       ├── types/             # webview.d.ts：Electron <webview> 的 JSX 声明
 │       └── utils/             # toUserMessage（剥 IPC 错误前缀）、multiSelect（多选范围）、treeDnd（拖拽落点）
+│                              # aiContext（终端上下文打包）、appEvents（跨组件事件名）
 └── shared/        # 三进程共享的类型与校验（types.ts、webPanel.ts）
 ```
 
@@ -63,7 +63,7 @@ src/
 
 ## 测试
 
-vitest，**46 个测试文件、共 587 个用例**（2026-11 实测全绿），分两套环境：
+vitest，**47 个测试文件、共 602 个用例**（2026-11 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部

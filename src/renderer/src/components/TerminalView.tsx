@@ -8,6 +8,7 @@ import { useTheme } from '../theme/provider'
 import { terminalPalette } from '../theme/tokens'
 import { isSignificantResize, terminalSizeChanged, type TerminalBox } from '../utils/terminalFit'
 import { isCopyShortcut } from '../utils/terminalCopy'
+import { readTerminalBuffer } from '../utils/aiContext'
 
 /** 与 App.tsx 同一判定口径(同步读,避免异步 info 造成的首帧差异) */
 const IS_MAC = /Mac/i.test(navigator.platform)
@@ -15,11 +16,18 @@ const IS_MAC = /Mac/i.test(navigator.platform)
 export function TerminalView({
   runId,
   active,
-  onRegisterWriter
+  onRegisterWriter,
+  onRegisterReader
 }: {
   runId: string
   active: boolean
   onRegisterWriter: (runId: string, writer: (chunk: string) => void) => void
+  /**
+   * 注册/注销「读取最近输出」的句柄(null = 注销)。终端卡片的「复制上下文问 AI」用它取文本。
+   * ⚠️ 调用方必须用 useCallback 稳住这个函数:它是下方 main effect 的依赖,
+   * 每次渲染换个新函数会把 xterm 整个重建,滚动缓冲与光标位置全丢。
+   */
+  onRegisterReader?: (runId: string, reader: (() => string) | null) => void
 }): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const termRef = useRef<Terminal | null>(null)
@@ -65,6 +73,8 @@ export function TerminalView({
     fitRef.current = fit
 
     onRegisterWriter(runId, (chunk) => term.write(chunk))
+    // 对外只给一个读文本的闭包,不暴露 term 本身:外部拿不到写/清屏/改配置的能力
+    onRegisterReader?.(runId, () => readTerminalBuffer(term))
 
     const inputDisposable = term.onData((data) => {
       window.api.pty.write(runId, data).catch(() => {
@@ -121,12 +131,14 @@ export function TerminalView({
     return () => {
       observer.disconnect()
       inputDisposable.dispose()
+      // 先注销句柄再销毁 term:中间没有窗口期,读到的要么是活的终端,要么什么都没有
+      onRegisterReader?.(runId, null)
       term.dispose()
       termRef.current = null
       fitRef.current = null
       lastBoxRef.current = null
     }
-  }, [runId, onRegisterWriter])
+  }, [runId, onRegisterWriter, onRegisterReader])
 
   useEffect(() => {
     if (!termRef.current) return

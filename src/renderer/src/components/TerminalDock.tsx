@@ -3,9 +3,12 @@ import { App, Badge, Button, Dropdown, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import { CloseOutlined, CodeOutlined, FullscreenExitOutlined, FullscreenOutlined, VerticalAlignTopOutlined } from '@ant-design/icons'
 import { terminalActions, useTerminalStore } from '../store/useTerminalStore'
+import { useAppStore } from '../store/useAppStore'
 import { usePtyEvents } from '../hooks/usePtyEvents'
 import { TerminalView } from './TerminalView'
 import { toUserMessage } from '../utils/toUserMessage'
+import { buildAiPrompt } from '../utils/aiContext'
+import { WEB_PANEL_OPEN_EVENT } from '../utils/appEvents'
 
 /** 卡片固定高度,终端多了整体纵向滚动 */
 const CARD_HEIGHT = 340
@@ -16,10 +19,12 @@ const BACK_TO_TOP_THRESHOLD = 200
 /**
  * 卡片头部右键菜单。
  * 纯文字无图标,与侧栏 groupMenuItems / scriptMenuItems 一致(菜单项带了图标会让
- * 两项文字与其余错开);危险色只给「关闭全部」—— 前两项都以被右键的卡片为参照、
+ * 两项文字与其余错开);危险色只给「关闭全部」—— 前几项都以被右键的卡片为参照、
  * 影响范围可预期,只有「关闭全部」的范围不受右键目标约束。
  */
 const terminalMenuItems = (canCloseOthers: boolean): MenuProps['items'] => [
+  { key: 'ask-ai', label: '复制上下文问 AI' },
+  { type: 'divider' },
   { key: 'close-self', label: '关闭此终端' },
   { key: 'close-others', label: '关闭其他终端', disabled: !canCloseOthers },
   { type: 'divider' },
@@ -34,6 +39,8 @@ export function TerminalDock(): JSX.Element {
 
   const writers = useRef(new Map<string, (chunk: string) => void>())
   const buffers = useRef(new Map<string, string[]>())
+  // 读最近输出的句柄,由 TerminalView 注册。与 writers 分开两张表:读写互不相干
+  const readers = useRef(new Map<string, () => string>())
 
   // 最大化按钮的提示气泡改为受控 open(见下方 Tooltip 注释)。
   // 同一时刻鼠标只可能停在一个按钮上,所以一份「当前展开提示的 runId」够用。
@@ -81,6 +88,12 @@ export function TerminalDock(): JSX.Element {
     }
   }, [])
 
+  // 必须是稳定引用:它会成为 TerminalView main effect 的依赖,每次渲染换新函数会把 xterm 重建
+  const registerReader = useCallback((runId: string, reader: (() => string) | null) => {
+    if (reader) readers.current.set(runId, reader)
+    else readers.current.delete(runId)
+  }, [])
+
   usePtyEvents((runId, chunk) => {
     // 会话已关闭后的迟到 chunk 直接丢弃,避免为死 runId 建无人清理的 pending 缓冲
     if (!useTerminalStore.getState().sessions.some((s) => s.runId === runId)) return
@@ -106,6 +119,7 @@ export function TerminalDock(): JSX.Element {
     terminalActions.remove(runId)
     writers.current.delete(runId)
     buffers.current.delete(runId)
+    readers.current.delete(runId)
   }
 
   const handleCloseAll = async (): Promise<void> => {
@@ -117,6 +131,7 @@ export function TerminalDock(): JSX.Element {
     }
     writers.current.clear()
     buffers.current.clear()
+    readers.current.clear()
     useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
   }
 
@@ -139,6 +154,7 @@ export function TerminalDock(): JSX.Element {
     closed.forEach((id) => {
       writers.current.delete(id)
       buffers.current.delete(id)
+      readers.current.delete(id)
     })
 
     const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
@@ -146,6 +162,36 @@ export function TerminalDock(): JSX.Element {
       const remaining = others.length - closed.length
       message.error(`${toUserMessage(rejected.reason)}（还有 ${remaining} 个终端未关闭）`)
     }
+  }
+
+  /**
+   * 把「脚本内容 + 终端最近输出」打包进剪贴板,并让右侧网页面板自动展开。
+   *
+   * 刻意不做自动粘贴:往第三方页面注入 DOM 依赖它的结构,站点一改版就断;
+   * 「复制 + 一次 Cmd/Ctrl+V」是这条链路上最耐久的形态,也不涉及任何逆向。
+   */
+  const handleAskAi = (runId: string): void => {
+    const session = sessions.find((item) => item.runId === runId)
+    const reader = readers.current.get(runId)
+    const output = reader ? reader() : ''
+    const script = session
+      ? useAppStore.getState().scripts.find((item) => item.id === session.scriptId)
+      : undefined
+
+    const prompt = buildAiPrompt({
+      scriptName: script?.name,
+      scriptContent: script?.content,
+      terminalTitle: session?.title,
+      output
+    })
+
+    window.api.clipboard.writeText(prompt)
+    window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT))
+    message.success({
+      content: '已复制终端上下文,粘贴到右侧面板后补充你的问题',
+      key: 'ask-ai-copied',
+      duration: 2.4
+    })
   }
 
   if (sessions.length === 0) {
@@ -277,7 +323,8 @@ export function TerminalDock(): JSX.Element {
                     // 浮层挂在 body 上;阻止冒泡,避免将来给头部加点击行为时被误触
                     onClick: ({ key, domEvent }) => {
                       domEvent.stopPropagation()
-                      if (key === 'close-self') void handleClose(s.runId)
+                      if (key === 'ask-ai') handleAskAi(s.runId)
+                      else if (key === 'close-self') void handleClose(s.runId)
                       else if (key === 'close-others') void handleCloseOthers(s.runId)
                       else if (key === 'close-all') void handleCloseAll()
                     }
@@ -348,6 +395,7 @@ export function TerminalDock(): JSX.Element {
                     runId={s.runId}
                     active={isActive}
                     onRegisterWriter={registerWriter}
+                    onRegisterReader={registerReader}
                   />
                 </div>
               </div>
