@@ -91,6 +91,7 @@ function makeTarget(overrides: Partial<FillTarget> = {}): FakeTarget {
   const listeners = new Map<string, () => void>()
   return {
     isLoading: () => false,
+    getURL: () => 'https://chat.deepseek.com/',
     addEventListener: (type: string, listener: () => void) => {
       listeners.set(type, listener)
     },
@@ -162,6 +163,69 @@ describe('fillAfterLoad:等页面完全加载后只注入一次', () => {
 
     await expect(pending).resolves.toMatchObject({ reason: 'aborted' })
     expect(executeJavaScript).not.toHaveBeenCalled()
+  })
+
+  it('刚挂载时不能把 isLoading()===false 当成已加载完', async () => {
+    // 回归用例:真机上第一次点「问 AI」没反应,根因就是刚挂载的 webview
+    // isLoading() 返回 false(还没开始加载),旧实现据此直接注入到空白页
+    let url = ''
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true, strategy: 'native-setter' }))
+    const target = makeTarget({
+      getURL: () => url,
+      isLoading: () => false,
+      executeJavaScript
+    })
+
+    const pending = fillAfterLoad(target, 'hello', { loadTimeoutMs: 1000 })
+    expect(executeJavaScript).not.toHaveBeenCalled()
+
+    url = 'https://chat.deepseek.com/'
+    target.emit('did-finish-load')
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('isLoading/getURL 抛错(尚未 attach)时继续等,而不是放行去注入', async () => {
+    let attached = false
+    const executeJavaScript = vi.fn(async () => {
+      if (!attached) throw new Error('WebView must be attached')
+      return JSON.stringify({ ok: true, strategy: 'native-setter' })
+    })
+    const target = makeTarget({
+      getURL: () => {
+        if (!attached) throw new Error('not attached')
+        return 'https://chat.deepseek.com/'
+      },
+      isLoading: () => {
+        if (!attached) throw new Error('not attached')
+        return false
+      },
+      executeJavaScript
+    })
+
+    const pending = fillAfterLoad(target, 'x', { loadTimeoutMs: 1000 })
+    expect(executeJavaScript).not.toHaveBeenCalled()
+
+    attached = true
+    target.emit('did-finish-load')
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('等超时但页面其实已就绪(事件漏接)时,仍注入这一次', async () => {
+    let loading = true
+    const executeJavaScript = vi.fn(async () => JSON.stringify({ ok: true, strategy: 'native-setter' }))
+    const target = makeTarget({ isLoading: () => loading, executeJavaScript })
+
+    const pending = fillAfterLoad(target, 'x', { loadTimeoutMs: 30 })
+    setTimeout(() => {
+      loading = false
+    }, 10)
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(executeJavaScript).toHaveBeenCalledTimes(1)
   })
 
   it('没有 executeJavaScript 时直接失败,不抛错', async () => {

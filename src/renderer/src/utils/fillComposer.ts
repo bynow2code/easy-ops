@@ -123,6 +123,8 @@ export function parseFillResult(raw: unknown): FillResult {
  */
 export interface FillTarget {
   isLoading?: () => boolean
+  /** 当前页面地址。刚挂载的 webview 还会返回空串,是「还没开始加载」的唯一可靠信号 */
+  getURL?: () => string
   addEventListener?: (type: string, listener: () => void) => void
   removeEventListener?: (type: string, listener: () => void) => void
   executeJavaScript?: (code: string) => Promise<unknown>
@@ -136,21 +138,33 @@ export interface FillOptions {
 }
 
 /**
+ * 页面是否已经就绪。
+ *
+ * ⚠️ 不能只看 `isLoading()`:它返回 false 有两种含义 ——「已经加载完」和「还没开始加载」。
+ * 刚挂载的 webview 属于后者,此时 DOM 还是空的,注入必然找不到输入框(真机上表现为
+ * 「第一次点问 AI 没反应」)。`getURL()` 为空串才是「还没开始」的可靠信号,两者一起判。
+ * attach 之前这两个方法都会抛错,那同样属于「没就绪」,必须继续等而不是放行。
+ */
+function isReady(target: FillTarget): boolean {
+  try {
+    const url = target.getURL?.() ?? ''
+    const loading = target.isLoading?.() ?? true
+    return url.length > 0 && !loading
+  } catch {
+    return false
+  }
+}
+
+/**
  * 等 webview 把页面**完全**加载完。
  *
  * 用 `did-finish-load` 而不是 `dom-ready`:后者只表示 DOM 解析完,首屏脚本可能还在跑,
  * 输入框还没画出来;等完全加载完,React 那层已经渲染好了。
- * 已经加载完(或拿不到 isLoading)就直接放行;超时即认输 —— 认输后调用方什么都不做,
- * 剪贴板里已经有内容。
+ * 超时即认输 —— 认输后调用方什么都不做,剪贴板里已经有内容。
  */
 async function waitForFinish(target: FillTarget, timeoutMs: number): Promise<boolean> {
-  if (!target.isLoading || !target.addEventListener) return true
-  try {
-    if (!target.isLoading()) return true
-  } catch {
-    // webview 还没 attach,isLoading 可能抛错:当作可尝试,让后面的注入自己失败
-    return true
-  }
+  if (!target.addEventListener) return true
+  if (isReady(target)) return true
 
   return new Promise<boolean>((resolve) => {
     let settled = false
@@ -169,12 +183,8 @@ async function waitForFinish(target: FillTarget, timeoutMs: number): Promise<boo
 
     timer = setTimeout(() => finish(false), timeoutMs)
     target.addEventListener?.('did-finish-load', onFinished)
-    // 事件可能正好在「isLoading 检查」与「挂监听」之间触发,补一次检查兜住这个窗口
-    try {
-      if (!target.isLoading?.()) finish(true)
-    } catch {
-      finish(true)
-    }
+    // 事件可能正好在「就绪检查」与「挂监听」之间触发,补一次检查兜住这个窗口
+    if (isReady(target)) finish(true)
   })
 }
 
@@ -194,7 +204,8 @@ export async function fillAfterLoad(
   if (!target.executeJavaScript) return { ok: false, reason: 'no-target' }
 
   const loaded = await waitForFinish(target, loadTimeoutMs)
-  if (!loaded) return { ok: false, reason: 'load-timeout' }
+  // 超时但页面其实已经就绪(事件漏接):仍然注入这一次,不算重试
+  if (!loaded && !isReady(target)) return { ok: false, reason: 'load-timeout' }
   if (shouldAbort?.()) return { ok: false, reason: 'aborted' }
 
   try {

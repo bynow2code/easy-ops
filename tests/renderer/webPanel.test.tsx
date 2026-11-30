@@ -162,12 +162,15 @@ describe('网页面板', () => {
     renderPanel()
     await waitFor(() => expect(webviewEl()).not.toBeNull())
 
-    // jsdom 造不出真的 webview:补上两个原生方法,验证注入脚本确实被执行、文本确实在脚本里
+    // jsdom 造不出真的 webview:补上三个原生方法。getURL 必须给非空值,
+    // 它是「页面已就绪」的判据之一(空串表示还没开始加载)
     const element = webviewEl() as unknown as {
       executeJavaScript: ReturnType<typeof vi.fn>
       isLoading: ReturnType<typeof vi.fn>
+      getURL: ReturnType<typeof vi.fn>
     }
     element.isLoading = vi.fn(() => false)
+    element.getURL = vi.fn(() => 'https://chat.deepseek.com/')
     element.executeJavaScript = vi.fn(async () =>
       JSON.stringify({ ok: true, strategy: 'native-setter', tag: 'textarea' })
     )
@@ -189,8 +192,10 @@ describe('网页面板', () => {
     const element = webviewEl() as unknown as {
       executeJavaScript: ReturnType<typeof vi.fn>
       isLoading: ReturnType<typeof vi.fn>
+      getURL: ReturnType<typeof vi.fn>
     }
     element.isLoading = vi.fn(() => false)
+    element.getURL = vi.fn(() => 'https://chat.deepseek.com/')
     element.executeJavaScript = vi.fn(async () => JSON.stringify({ ok: false, reason: 'not-found' }))
 
     act(() => {
