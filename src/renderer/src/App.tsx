@@ -366,8 +366,8 @@ export function terminalColumnStyle(maximized: boolean): CSSProperties {
           background: 'var(--color-bg-base, #fff)',
           borderRadius: 'var(--app-radius-lg)',
           padding: 10,
-          // 终端卡片与 AI 条之间留一条窄缝:只用来分隔两块卡片,不占视觉空间
-          gap: 4
+          // 终端卡片与 AI 条之间只留一条极窄的缝:两块卡片几乎贴在一起
+          gap: 2
         }
       : { flex: 1, padding: 10 }),
     minWidth: 0,

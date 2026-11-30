@@ -14,8 +14,8 @@ describe('terminalColumnStyle:最大化时右列整体全屏', () => {
     expect(style.zIndex).toBe(1000)
     // 终端与面板共享这一层的 padding,两块卡片的左右边界才能对齐
     expect(style.padding).toBe(10)
-    // 终端卡片与 AI 条之间留一条 4px 窄缝:分隔但不占视觉空间
-    expect(style.gap).toBe(4)
+    // 终端卡片与 AI 条之间只留 2px:两块卡片几乎贴在一起
+    expect(style.gap).toBe(2)
     expect(style.flexDirection).toBe('column')
     // 容器自己不画描边:里面的卡片各有边框,三层框很乱
     expect(style.border).toBeUndefined()

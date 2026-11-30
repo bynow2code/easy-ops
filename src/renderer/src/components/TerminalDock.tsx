@@ -234,28 +234,29 @@ export function TerminalDock(): JSX.Element {
     // 全屏层已提到 App 的右列容器:这里只负责终端区自身,不再自己 fixed ——
     // 否则会把同一个容器里的网页面板盖住
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          // 最大化时只剩「关闭全部」,靠右即可;终端数量在单卡片视图里是噪音
-          justifyContent: isMaximized ? 'flex-end' : 'space-between',
-          gap: 8,
-          padding: isMaximized ? '0 0 8px' : '0 2px 8px',
-          flex: '0 0 auto'
-        }}
-      >
-        {!isMaximized ? (
+      {/* 最大化时整条工具条都不渲染:单卡片视图里「N 个终端」和「关闭全部」都是噪音,
+          关闭当前终端走卡片头部的 × 即可;关闭其它/全部先还原再用工具条 */}
+      {!isMaximized ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '0 2px 8px',
+            flex: '0 0 auto'
+          }}
+        >
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {sessions.length} 个终端
             </Typography.Text>
           </span>
-        ) : null}
-        <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
-          关闭全部
-        </Button>
-      </div>
+          <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
+            关闭全部
+          </Button>
+        </div>
+      ) : null}
 
       {/* 定位壳:回顶按钮浮在列表右下角;列表自身两个分支(普通/最大化)的样式一行不动 */}
       <div

@@ -189,7 +189,7 @@ describe('终端瀑布流', () => {
     expect(useTerminalStore.getState().sessions).toEqual([])
   })
 
-  it('最大化时不显示「N 个终端」提示', () => {
+  it('最大化时整条工具条都不渲染(终端计数与关闭全部)', () => {
     setupApi()
     useTerminalStore.setState({
       sessions: [session('r1', 'A'), session('r2', 'B')],
@@ -199,9 +199,9 @@ describe('终端瀑布流', () => {
 
     renderDock()
 
-    // 单卡片视图里这个计数是噪音;关闭全部仍保留
+    // 单卡片视图里这两样都是噪音:关当前终端走卡片头部的 ×
     expect(screen.queryByText(/个终端/)).toBeNull()
-    expect(screen.getByRole('button', { name: /关\s?闭\s?全\s?部/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /关\s?闭\s?全\s?部/ })).toBeNull()
   })
 
   it('关闭单张卡片只关掉那一个终端', async () => {
