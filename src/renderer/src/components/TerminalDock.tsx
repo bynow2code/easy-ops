@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Badge, Button, Dropdown, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
-import { CloseOutlined, CodeOutlined, FullscreenExitOutlined, FullscreenOutlined, VerticalAlignTopOutlined } from '@ant-design/icons'
+import {
+  CloseOutlined,
+  CodeOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
+  RobotOutlined,
+  VerticalAlignTopOutlined
+} from '@ant-design/icons'
 import { terminalActions, useTerminalStore } from '../store/useTerminalStore'
 import { useAppStore } from '../store/useAppStore'
 import { usePtyEvents } from '../hooks/usePtyEvents'
@@ -9,6 +16,7 @@ import { TerminalView } from './TerminalView'
 import { toUserMessage } from '../utils/toUserMessage'
 import { buildAiPrompt } from '../utils/aiContext'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
+import { looksLikeError } from '../utils/outputError'
 
 /** 卡片固定高度,终端多了整体纵向滚动 */
 const CARD_HEIGHT = 340
@@ -41,6 +49,10 @@ export function TerminalDock(): JSX.Element {
   const buffers = useRef(new Map<string, string[]>())
   // 读最近输出的句柄,由 TerminalView 注册。与 writers 分开两张表:读写互不相干
   const readers = useRef(new Map<string, () => string>())
+
+  // 输出里出现过失败信号的终端。ref 是权威(每个 chunk 都要查),state 只负责触发重渲染
+  const errorRunIdsRef = useRef(new Set<string>())
+  const [errorRunIds, setErrorRunIds] = useState<string[]>([])
 
   // 最大化按钮的提示气泡改为受控 open(见下方 Tooltip 注释)。
   // 同一时刻鼠标只可能停在一个按钮上,所以一份「当前展开提示的 runId」够用。
@@ -97,6 +109,13 @@ export function TerminalDock(): JSX.Element {
   usePtyEvents((runId, chunk) => {
     // 会话已关闭后的迟到 chunk 直接丢弃,避免为死 runId 建无人清理的 pending 缓冲
     if (!useTerminalStore.getState().sessions.some((s) => s.runId === runId)) return
+
+    // 失败信号只判一次:命中过的终端不再跑正则,免得每个 chunk 都扫一遍
+    if (!errorRunIdsRef.current.has(runId) && looksLikeError(chunk)) {
+      errorRunIdsRef.current.add(runId)
+      setErrorRunIds([...errorRunIdsRef.current])
+    }
+
     const writer = writers.current.get(runId)
     if (writer) {
       writer(chunk)
@@ -106,6 +125,15 @@ export function TerminalDock(): JSX.Element {
     pending.push(chunk)
     buffers.current.set(runId, pending)
   })
+
+  /** 撤销某几个终端的报错标记(终端关闭、或用户已经点过「问 AI」) */
+  const forgetErrors = (runIds: readonly string[]): void => {
+    let changed = false
+    for (const id of runIds) {
+      changed = errorRunIdsRef.current.delete(id) || changed
+    }
+    if (changed) setErrorRunIds([...errorRunIdsRef.current])
+  }
 
   const handleClose = async (runId: string): Promise<void> => {
     try {
@@ -120,6 +148,7 @@ export function TerminalDock(): JSX.Element {
     writers.current.delete(runId)
     buffers.current.delete(runId)
     readers.current.delete(runId)
+    forgetErrors([runId])
   }
 
   const handleCloseAll = async (): Promise<void> => {
@@ -132,6 +161,8 @@ export function TerminalDock(): JSX.Element {
     writers.current.clear()
     buffers.current.clear()
     readers.current.clear()
+    errorRunIdsRef.current.clear()
+    setErrorRunIds([])
     useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
   }
 
@@ -151,6 +182,7 @@ export function TerminalDock(): JSX.Element {
     terminalActions.removeMany(closed)
     // 规格:保留者成为激活态(原本可能是别的卡片在激活)
     terminalActions.setActive(runId)
+    forgetErrors(closed)
     closed.forEach((id) => {
       writers.current.delete(id)
       buffers.current.delete(id)
@@ -186,6 +218,8 @@ export function TerminalDock(): JSX.Element {
     })
 
     window.api.clipboard.writeText(prompt)
+    // 点过一次就撤掉角标:用户已经看过这段输出了
+    forgetErrors([runId])
     // 文本随事件一起过去:面板展开后能自动填进输入框(填不进去就用这份剪贴板)
     window.dispatchEvent(
       new CustomEvent<WebPanelOpenDetail>(WEB_PANEL_OPEN_EVENT, { detail: { text: prompt } })
@@ -219,6 +253,9 @@ export function TerminalDock(): JSX.Element {
   }
 
   const isMaximized = maximizedRunId !== null
+  // 工具条的「问 AI」作用于激活终端;标题顺带用来在 hover 时说明作用对象
+  const activeSession = sessions.find((s) => s.runId === activeRunId) ?? null
+  const activeHasError = activeSession !== null && errorRunIds.includes(activeSession.runId)
 
   return (
     // 最大化与列表共用同一棵树(卡片始终在同一位置、同一 key,只换 style),
@@ -253,9 +290,32 @@ export function TerminalDock(): JSX.Element {
             {sessions.length} 个终端
           </Typography.Text>
         </span>
-        <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
-          关闭全部
-        </Button>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {/* 常驻入口:右键菜单太深,大部分用户不会去试。这里作用于激活终端,
+              有疑似报错时在右上角点一个小圆点(复用「有可用更新」那个视觉) */}
+          <span style={{ position: 'relative', display: 'inline-flex' }}>
+            <Button
+              type="text"
+              size="small"
+              icon={<RobotOutlined />}
+              disabled={!activeSession}
+              title={
+                activeSession ? `让 AI 看看「${activeSession.title}」的输出` : '先运行一个脚本,再来问 AI'
+              }
+              onClick={() => {
+                if (activeRunId) handleAskAi(activeRunId)
+              }}
+            >
+              问 AI
+            </Button>
+            {activeHasError ? (
+              <span className="app-ai-dot" role="img" aria-label="当前终端输出可能有异常" />
+            ) : null}
+          </span>
+          <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
+            关闭全部
+          </Button>
+        </span>
       </div>
 
       {/* 定位壳:回顶按钮浮在列表右下角;列表自身两个分支(普通/最大化)的样式一行不动 */}

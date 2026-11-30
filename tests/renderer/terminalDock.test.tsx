@@ -615,4 +615,56 @@ describe('复制上下文问 AI', () => {
     expect(text).not.toContain('【脚本内容】')
     expect(text).toContain('mock line 1')
   })
+
+  it('工具条上的常驻入口:没有激活终端时禁用', () => {
+    setupApi()
+    useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: null, maximizedRunId: null })
+
+    renderDockInApp()
+
+    const button = screen.getByRole('button', { name: /问\s*AI/ }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+  })
+
+  it('点工具条「问 AI」:取激活终端上下文并请求展开面板', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'deploy #1')],
+      activeRunId: 'r1',
+      maximizedRunId: null
+    })
+    useAppStore.setState({ scripts: [script()] })
+
+    const opened = vi.fn()
+    window.addEventListener(WEB_PANEL_OPEN_EVENT, opened)
+
+    renderDockInApp()
+    fireEvent.click(screen.getByRole('button', { name: /问\s*AI/ }))
+
+    await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
+    expect(api.clipboard.writeText.mock.calls[0][0]).toContain('echo hi')
+    expect(opened).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(WEB_PANEL_OPEN_EVENT, opened)
+  })
+
+  it('输出出现失败关键词时点亮角标,点过之后熄灭', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: 'r1', maximizedRunId: null })
+
+    renderDockInApp()
+
+    const push = api.pty.onData.mock.calls[0]?.[0] as
+      | ((payload: { runId: string; chunk: string }) => void)
+      | undefined
+    expect(push).toBeTruthy()
+    act(() => {
+      push!({ runId: 'r1', chunk: 'bash: foo: command not found\r\n' })
+    })
+
+    expect(screen.getByLabelText('当前终端输出可能有异常')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /问\s*AI/ }))
+    await waitFor(() => expect(screen.queryByLabelText('当前终端输出可能有异常')).toBeNull())
+  })
 })

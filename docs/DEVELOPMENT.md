@@ -64,7 +64,7 @@ src/
 
 ## 测试
 
-vitest，**48 个测试文件、共 611 个用例**（2026-11 实测全绿），分两套环境：
+vitest，**48 个测试文件、共 614 个用例**（2026-11 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部
@@ -190,3 +190,4 @@ Windows / Linux 链路上必须知道的一件事（`src/main/updater/win-linux.
 - 三平台产物的首次安装体验（macOS 未签名时的 Gatekeeper 放行等）。
 - 最大化终端后把鼠标停在「关闭此终端」按钮上：**不应出现界面抖动或滚动条**。浮层伸出视口 → 根元素冒出占宽 8px 的滚动条 → 视口客户区变窄 → `fixed inset:0` 的最大化终端跟着变窄 → xterm refit，这条链在沙箱里测不到（headless 用悬浮滚动条，不占宽），只能在真机抽验；`theme.css` 的 `html, body { overflow: hidden }` 就是为掐断它。
 - 网页面板四件事（`webview` 在沙箱里起不来，单测只能覆盖到 DOM 层）：① 面板能加载站点首页；② 登录后**完全退出再启动**仍免登录（验证 `persist:easyops-web-<id>` 分区真的落盘）；③ 两个站点登录不同账号后互不串；④ 折叠再展开**不应重新加载页面**（`everOpened` 之后只 `display:none`，若出现白屏重载说明这条退化了）。
+- 「问 AI」的自动填入（`Input.insertText`）只能真机验：点按钮后文本是否真的进了输入框；插入完**按 F12 仍能打开 DevTools**（验证 detach 生效）；已打开 DevTools 时点按钮应降级成「只复制」而不是报错。
