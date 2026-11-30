@@ -26,10 +26,20 @@ const emit = (name: string, ...args: unknown[]): void => {
 const execFileSync = vi.fn()
 const spawn = vi.fn(() => ({ on: () => undefined, unref: () => undefined }))
 
-vi.mock('node:child_process', () => ({ execFileSync, spawn }))
+vi.mock('node:child_process', () => ({
+  // vi.mock 的工厂会被提升到文件顶部执行,此刻外层 const 还处在 TDZ。
+  // 直接写 { execFileSync, spawn } 会抛「Cannot access before initialization」,
+  // 包一层箭头函数把读取推迟到真正被调用时(断言仍落在原来的 vi.fn 上)
+  execFileSync: (...args: any[]) => (execFileSync as (...a: any[]) => unknown)(...args),
+  spawn: (...args: any[]) => (spawn as (...a: any[]) => unknown)(...args)
+}))
 
 vi.mock('electron', () => ({
-  app: { isPackaged: true, releaseSingleInstanceLock }
+  app: {
+    isPackaged: true,
+    releaseSingleInstanceLock: (...args: any[]) =>
+      (releaseSingleInstanceLock as (...a: any[]) => unknown)(...args)
+  }
 }))
 
 vi.mock('electron-updater', () => {
@@ -45,7 +55,8 @@ vi.mock('electron-updater', () => {
     },
     checkForUpdates: async () => undefined,
     downloadUpdate: async () => undefined,
-    quitAndInstall
+    // 同上:工厂提升期 quitAndInstall 尚未初始化,必须延迟到调用时再读
+    quitAndInstall: () => quitAndInstall()
   }
   return { default: { autoUpdater }, autoUpdater }
 })
