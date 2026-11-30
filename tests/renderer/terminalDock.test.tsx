@@ -17,8 +17,8 @@ vi.mock('../../src/renderer/src/components/TerminalView', () => ({
     onRegisterReader?: (runId: string, reader: (() => string) | null) => void
   }): JSX.Element => {
     // 替身不渲染 xterm,但「复制上下文问 AI」需要有东西可读:
-    // 渲染期注册一个固定内容的 reader(实现里只写 ref,不触发 setState)
-    onRegisterReader?.(runId, () => 'mock line 1\nmock line 2')
+    // 渲染期注册一个 reader,内容带上 runId 以便断言「取的是哪一个终端的输出」
+    onRegisterReader?.(runId, () => `output-of-${runId}`)
     return <div data-testid={`view-${runId}`} data-active={String(active)} />
   }
 }))
@@ -595,7 +595,7 @@ describe('复制上下文问 AI', () => {
     await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalledTimes(1))
     const text = api.clipboard.writeText.mock.calls[0][0] as string
     expect(text).toContain('echo hi')
-    expect(text).toContain('mock line 1')
+    expect(text).toContain('output-of-r1')
     expect(text).toContain('- 脚本:deploy')
     expect(opened).toHaveBeenCalledTimes(1)
 
@@ -613,23 +613,13 @@ describe('复制上下文问 AI', () => {
     await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
     const text = api.clipboard.writeText.mock.calls[0][0] as string
     expect(text).not.toContain('【脚本内容】')
-    expect(text).toContain('mock line 1')
+    expect(text).toContain('output-of-r9')
   })
 
-  it('工具条上的常驻入口:没有激活终端时禁用', () => {
-    setupApi()
-    useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: null, maximizedRunId: null })
-
-    renderDockInApp()
-
-    const button = screen.getByRole('button', { name: /问\s*AI/ }) as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-  })
-
-  it('点工具条「问 AI」:取激活终端上下文并请求展开面板', async () => {
+  it('每张卡片都有独立的「问 AI」入口,取的是自己那一段输出', async () => {
     const api = setupApi()
     useTerminalStore.setState({
-      sessions: [session('r1', 'deploy #1')],
+      sessions: [session('r1', 'A'), session('r2', 'B')],
       activeRunId: 'r1',
       maximizedRunId: null
     })
@@ -639,18 +629,25 @@ describe('复制上下文问 AI', () => {
     window.addEventListener(WEB_PANEL_OPEN_EVENT, opened)
 
     renderDockInApp()
-    fireEvent.click(screen.getByRole('button', { name: /问\s*AI/ }))
+    // 点的是 B 卡片:结果必须只跟 B 有关,与谁是激活终端无关
+    fireEvent.click(screen.getByLabelText('问 AI:B'))
 
     await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
-    expect(api.clipboard.writeText.mock.calls[0][0]).toContain('echo hi')
+    const text = api.clipboard.writeText.mock.calls[0][0] as string
+    expect(text).toContain('output-of-r2')
+    expect(text).not.toContain('output-of-r1')
     expect(opened).toHaveBeenCalledTimes(1)
 
     window.removeEventListener(WEB_PANEL_OPEN_EVENT, opened)
   })
 
-  it('输出出现失败关键词时点亮角标,点过之后熄灭', async () => {
+  it('只有出问题的那个终端点亮角标', () => {
     const api = setupApi()
-    useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: 'r1', maximizedRunId: null })
+    useTerminalStore.setState({
+      sessions: [session('r1', 'A'), session('r2', 'B')],
+      activeRunId: 'r1',
+      maximizedRunId: null
+    })
 
     renderDockInApp()
 
@@ -659,12 +656,29 @@ describe('复制上下文问 AI', () => {
       | undefined
     expect(push).toBeTruthy()
     act(() => {
+      push!({ runId: 'r2', chunk: 'bash: foo: command not found\r\n' })
+    })
+
+    expect(screen.getByLabelText('B 的输出可能有异常')).toBeTruthy()
+    expect(screen.queryByLabelText('A 的输出可能有异常')).toBeNull()
+  })
+
+  it('点过之后该卡片的角标熄灭', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: 'r1', maximizedRunId: null })
+
+    renderDockInApp()
+
+    const push = api.pty.onData.mock.calls[0]?.[0] as
+      | ((payload: { runId: string; chunk: string }) => void)
+      | undefined
+    act(() => {
       push!({ runId: 'r1', chunk: 'bash: foo: command not found\r\n' })
     })
 
-    expect(screen.getByLabelText('当前终端输出可能有异常')).toBeTruthy()
+    expect(screen.getByLabelText('A 的输出可能有异常')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /问\s*AI/ }))
-    await waitFor(() => expect(screen.queryByLabelText('当前终端输出可能有异常')).toBeNull())
+    fireEvent.click(screen.getByLabelText('问 AI:A'))
+    await waitFor(() => expect(screen.queryByLabelText('A 的输出可能有异常')).toBeNull())
   })
 })

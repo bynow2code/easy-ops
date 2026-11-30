@@ -253,9 +253,6 @@ export function TerminalDock(): JSX.Element {
   }
 
   const isMaximized = maximizedRunId !== null
-  // 工具条的「问 AI」作用于激活终端;标题顺带用来在 hover 时说明作用对象
-  const activeSession = sessions.find((s) => s.runId === activeRunId) ?? null
-  const activeHasError = activeSession !== null && errorRunIds.includes(activeSession.runId)
 
   return (
     // 最大化与列表共用同一棵树(卡片始终在同一位置、同一 key,只换 style),
@@ -290,32 +287,9 @@ export function TerminalDock(): JSX.Element {
             {sessions.length} 个终端
           </Typography.Text>
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          {/* 常驻入口:右键菜单太深,大部分用户不会去试。这里作用于激活终端,
-              有疑似报错时在右上角点一个小圆点(复用「有可用更新」那个视觉) */}
-          <span style={{ position: 'relative', display: 'inline-flex' }}>
-            <Button
-              type="text"
-              size="small"
-              icon={<RobotOutlined />}
-              disabled={!activeSession}
-              title={
-                activeSession ? `让 AI 看看「${activeSession.title}」的输出` : '先运行一个脚本,再来问 AI'
-              }
-              onClick={() => {
-                if (activeRunId) handleAskAi(activeRunId)
-              }}
-            >
-              问 AI
-            </Button>
-            {activeHasError ? (
-              <span className="app-ai-dot" role="img" aria-label="当前终端输出可能有异常" />
-            ) : null}
-          </span>
-          <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
-            关闭全部
-          </Button>
-        </span>
+        <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
+          关闭全部
+        </Button>
       </div>
 
       {/* 定位壳:回顶按钮浮在列表右下角;列表自身两个分支(普通/最大化)的样式一行不动 */}
@@ -351,6 +325,11 @@ export function TerminalDock(): JSX.Element {
           {sessions.map((s) => {
             const cardMaximized = s.runId === maximizedRunId
             const isActive = s.runId === activeRunId
+            // 两个图标按钮共用一份「当前展开提示」的状态,值带上按钮种类:
+            // 同一时刻鼠标只可能停在一个按钮上,单 key 就够,不必每个按钮一份 state
+            const maxTipKey = `${s.runId}:max`
+            const aiTipKey = `${s.runId}:ai`
+            const hasError = errorRunIds.includes(s.runId)
             return (
               <div
                 key={s.runId}
@@ -420,14 +399,42 @@ export function TerminalDock(): JSX.Element {
                       // 运行中 = 苹果绿静点(替代 antd processing 蓝色脉冲灯,和整体风格解绑)
                       <Badge color="#34C759" />
                     )}
+                    {/* 单终端级别的入口:每张卡片只对自己那段输出负责,不依赖「谁是激活终端」 */}
+                    <span style={{ position: 'relative', display: 'inline-flex' }}>
+                      <Tooltip
+                        title="让 AI 看看这段输出"
+                        open={tipRunId === aiTipKey}
+                        onOpenChange={(open) =>
+                          setTipRunId((prev) => (open ? aiTipKey : prev === aiTipKey ? null : prev))
+                        }
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label={`问 AI:${s.title}`}
+                          icon={<RobotOutlined />}
+                          onClick={() => {
+                            setTipRunId(null)
+                            handleAskAi(s.runId)
+                          }}
+                        />
+                      </Tooltip>
+                      {hasError ? (
+                        <span
+                          className="app-ai-dot"
+                          role="img"
+                          aria-label={`${s.title} 的输出可能有异常`}
+                        />
+                      ) : null}
+                    </span>
                     {/* 受控 open:antd 的 Tooltip 默认 hover 触发、点击不关闭 —— 鼠标停在按钮上
                         不动时,点完按钮提示会一直挂在按钮上方(用户反馈的现象)。这里点击即收起;
                         mouseleave 仍走 antd 的 onOpenChange 正常关闭,两者不冲突 */}
                     <Tooltip
                       title={cardMaximized ? '还原' : '最大化'}
-                      open={tipRunId === s.runId}
+                      open={tipRunId === maxTipKey}
                       onOpenChange={(open) =>
-                        setTipRunId((prev) => (open ? s.runId : prev === s.runId ? null : prev))
+                        setTipRunId((prev) => (open ? maxTipKey : prev === maxTipKey ? null : prev))
                       }
                     >
                       <Button
