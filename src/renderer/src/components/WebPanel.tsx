@@ -19,7 +19,7 @@ import {
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
-import { fillWithRetry } from '../utils/fillComposer'
+import { fillAfterLoad } from '../utils/fillComposer'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -37,8 +37,9 @@ type WebviewElement = HTMLElement & {
  * 不走 CDP、不需要窗口焦点:用户点的是终端卡片上的按钮,焦点通常还在主窗口,
  * 依赖 webContents 焦点的方案(Input.insertText / 模拟粘贴键)在这种场景下不生效。
  *
- * 首次展开时页面往往还在加载,所以这里不是「试一次就放弃」,而是等 dom-ready
- * 之后对「还没找到输入框」重试几次(SPA 渲染输入框比 dom-ready 晚一步)。
+ * 首次展开时页面往往还在加载,所以这里等 webview 的 `did-finish-load`(完全加载完,
+ * 而不是 dom-ready)再注入 —— 一次,不重试:反复写会在页面还在渲染时抢写,
+ * 既可能写错框、也可能覆盖用户刚敲下的字。
  */
 async function fillComposer(
   element: WebviewElement,
@@ -47,7 +48,7 @@ async function fillComposer(
 ): Promise<boolean> {
   if (!element.executeJavaScript) return false
 
-  const result = await fillWithRetry(element, text, { shouldAbort })
+  const result = await fillAfterLoad(element, text, { shouldAbort })
   if (!result.ok) {
     // 降级是预期路径,不弹窗;留一条日志,方便下次区分「加载超时」「没找到输入框」与「被拒绝」
     console.warn('[EasyOps] 自动填入未生效:', result.reason, result.tag ?? '')

@@ -131,23 +131,19 @@ export interface FillTarget {
 export interface FillOptions {
   /** 等页面加载完成的上限:首次展开时 webview 是刚挂载的,页面可能还在路上 */
   loadTimeoutMs?: number
-  /** 加载完成后的重试次数:SPA 的输入框往往比 dom-ready 晚一步渲染出来 */
-  attempts?: number
-  retryDelayMs?: number
-  /** 供测试注入,默认真实 setTimeout */
-  sleep?: (ms: number) => Promise<void>
   /** 每次等待前检查一次:用户又点了一次时,旧的那轮要立刻让位 */
   shouldAbort?: () => boolean
 }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 /**
- * 等 webview 把页面加载完。
- * 已经加载完(或拿不到 isLoading)就直接放行;否则挂一次 dom-ready,超时即认输 ——
- * 认输后调用方什么都不做,剪贴板里已经有内容。
+ * 等 webview 把页面**完全**加载完。
+ *
+ * 用 `did-finish-load` 而不是 `dom-ready`:后者只表示 DOM 解析完,首屏脚本可能还在跑,
+ * 输入框还没画出来;等完全加载完,React 那层已经渲染好了。
+ * 已经加载完(或拿不到 isLoading)就直接放行;超时即认输 —— 认输后调用方什么都不做,
+ * 剪贴板里已经有内容。
  */
-async function waitForLoaded(target: FillTarget, timeoutMs: number): Promise<boolean> {
+async function waitForFinish(target: FillTarget, timeoutMs: number): Promise<boolean> {
   if (!target.isLoading || !target.addEventListener) return true
   try {
     if (!target.isLoading()) return true
@@ -164,59 +160,49 @@ async function waitForLoaded(target: FillTarget, timeoutMs: number): Promise<boo
       if (settled) return
       settled = true
       if (timer) clearTimeout(timer)
-      target.removeEventListener?.('dom-ready', onReady)
+      target.removeEventListener?.('did-finish-load', onFinished)
       resolve(value)
     }
-    function onReady(): void {
+    function onFinished(): void {
       finish(true)
     }
 
     timer = setTimeout(() => finish(false), timeoutMs)
-    target.addEventListener?.('dom-ready', onReady)
+    target.addEventListener?.('did-finish-load', onFinished)
+    // 事件可能正好在「isLoading 检查」与「挂监听」之间触发,补一次检查兜住这个窗口
+    try {
+      if (!target.isLoading?.()) finish(true)
+    } catch {
+      finish(true)
+    }
   })
 }
 
 /**
- * 带等待与重试的注入。
+ * 等页面加载完,然后**只注入一次**。
  *
- * 首次展开网页面板时,webview 刚挂载、页面还在加载,直接注入必然落空 —— 这是真机上
- * 遇到过的场景。策略是:先等 dom-ready,再对 not-found 重试几次(React 渲染输入框比
- * dom-ready 晚一步)。非 not-found 的失败(编辑器拒绝、返回值异常)重试没有意义,立即返回。
+ * 不做重试:反复注入会在页面还在渲染时抢写,既可能写进错误的框、也可能覆盖用户
+ * 刚敲下的字。加载完仍找不到输入框(未登录、改版)就安静降级 —— 文本在剪贴板里。
  */
-export async function fillWithRetry(
+export async function fillAfterLoad(
   target: FillTarget,
   text: string,
   options: FillOptions = {}
 ): Promise<FillResult> {
-  const {
-    loadTimeoutMs = 8000,
-    attempts = 6,
-    retryDelayMs = 300,
-    sleep = defaultSleep,
-    shouldAbort
-  } = options
+  const { loadTimeoutMs = 10000, shouldAbort } = options
 
   if (!target.executeJavaScript) return { ok: false, reason: 'no-target' }
 
-  const loaded = await waitForLoaded(target, loadTimeoutMs)
+  const loaded = await waitForFinish(target, loadTimeoutMs)
   if (!loaded) return { ok: false, reason: 'load-timeout' }
   if (shouldAbort?.()) return { ok: false, reason: 'aborted' }
 
-  let last: FillResult = { ok: false, reason: 'not-attempted' }
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (shouldAbort?.()) return { ok: false, reason: 'aborted' }
-
-    try {
-      last = parseFillResult(await target.executeJavaScript(buildFillScript(text)))
-    } catch (error) {
-      // webview 在等待期间被卸载(切站点/关面板重建)会走到这里
-      return { ok: false, reason: String(error) }
-    }
-    if (last.ok) return last
-    // 只有「还没找到输入框」值得再等:页面在渲染途中,下一秒可能就有了
-    if (last.reason !== 'not-found') return last
-    if (attempt < attempts - 1) await sleep(retryDelayMs)
+  try {
+    return parseFillResult(await target.executeJavaScript(buildFillScript(text)))
+  } catch (error) {
+    // webview 在等待期间被卸载(切站点/关面板重建)会走到这里
+    return { ok: false, reason: String(error) }
   }
-  return last
 }
+
 
