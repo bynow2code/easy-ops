@@ -616,6 +616,22 @@ describe('复制上下文问 AI', () => {
     expect(text).toContain('output-of-r9')
   })
 
+  it('最大化时点问 AI:先还原窗口,否则网页面板被全屏层盖住', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'A')],
+      activeRunId: 'r1',
+      maximizedRunId: 'r1'
+    })
+
+    renderDockInApp()
+    // 最大化时当前卡片仍渲染(其余隐藏),按钮可点
+    fireEvent.click(screen.getByLabelText('问 AI:A'))
+
+    await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
+    expect(useTerminalStore.getState().maximizedRunId).toBeNull()
+  })
+
   it('每张卡片都有独立的「问 AI」入口,取的是自己那一段输出', async () => {
     const api = setupApi()
     useTerminalStore.setState({

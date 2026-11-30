@@ -173,12 +173,17 @@ export function TerminalDock(): JSX.Element {
   }
 
   /**
-   * 把「脚本内容 + 终端最近输出」打包进剪贴板,并让右侧网页面板自动展开。
+   * 把「脚本内容 + 终端最近输出」打包送进右侧网页面板。
    *
-   * 刻意不做自动粘贴:往第三方页面注入 DOM 依赖它的结构,站点一改版就断;
-   * 「复制 + 一次 Cmd/Ctrl+V」是这条链路上最耐久的形态,也不涉及任何逆向。
+   * 最大化时必须先还原:终端区在最大化状态下是 `position: fixed; inset: 0` 的全屏层,
+   * 会把底部的网页面板整个盖住 —— 不还原的话面板即使展开了也看不见,
+   * 用户只会觉得「点了没反应」。
    */
   const handleAskAi = (runId: string): void => {
+    if (maximizedRunId !== null) {
+      terminalActions.setMaximized(maximizedRunId, false)
+    }
+
     const session = sessions.find((item) => item.runId === runId)
     const reader = readers.current.get(runId)
     const output = reader ? reader() : ''
