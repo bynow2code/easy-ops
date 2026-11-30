@@ -24,6 +24,15 @@ import { useTerminalStore } from './store/useTerminalStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
 
+/**
+ * 自绘顶栏(window 拖拽区)的右键处理器。
+ * Windows 在这块区域右键会弹系统窗口菜单(最小化/最大化/移动/关闭…),
+ * 那是窗口边框的行为,和应用的右键菜单无关,拦掉即可。
+ */
+export function blockTopbarContextMenu(event: React.MouseEvent): void {
+  event.preventDefault()
+}
+
 function TopBar({
   onOpenSettings,
   hasUpdate
@@ -56,6 +65,8 @@ function TopBar({
     <div
       className="app-topbar"
       onDoubleClick={handleTopbarDoubleClick}
+      // 只拦顶栏,不影响终端卡片与脚本行自己的右键菜单
+      onContextMenu={blockTopbarContextMenu}
       style={{
         display: 'flex',
         alignItems: 'center',
