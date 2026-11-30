@@ -496,21 +496,6 @@ body {
 /* ── 终端列表「回到顶部」浮动按钮 ─────────────────────────
  * 显隐逻辑在 TerminalDock.tsx(仅滚离顶部 > 阈值时渲染);
  * 配色全走令牌,深浅主题自动适配。 */
-/* 「问 AI」按钮右上角的提示点:该终端输出里出现过失败关键词。
-   只表示「这段输出可能有值得看的东西」,不写「出错了」——判据是关键词匹配,会误报。
-   描边色跟卡片头部的底色一致(角标挂在头部图标按钮上) */
-.app-ai-dot {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--app-primary);
-  box-shadow: 0 0 0 2px var(--app-subtle-bg);
-  pointer-events: none;
-}
-
 .app-backtop {
   position: absolute;
   right: 14px;

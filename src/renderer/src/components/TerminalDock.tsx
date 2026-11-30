@@ -16,7 +16,6 @@ import { TerminalView } from './TerminalView'
 import { toUserMessage } from '../utils/toUserMessage'
 import { buildAiPrompt } from '../utils/aiContext'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
-import { looksLikeError } from '../utils/outputError'
 
 /** 卡片固定高度,终端多了整体纵向滚动 */
 const CARD_HEIGHT = 340
@@ -49,10 +48,6 @@ export function TerminalDock(): JSX.Element {
   const buffers = useRef(new Map<string, string[]>())
   // 读最近输出的句柄,由 TerminalView 注册。与 writers 分开两张表:读写互不相干
   const readers = useRef(new Map<string, () => string>())
-
-  // 输出里出现过失败信号的终端。ref 是权威(每个 chunk 都要查),state 只负责触发重渲染
-  const errorRunIdsRef = useRef(new Set<string>())
-  const [errorRunIds, setErrorRunIds] = useState<string[]>([])
 
   // 最大化按钮的提示气泡改为受控 open(见下方 Tooltip 注释)。
   // 同一时刻鼠标只可能停在一个按钮上,所以一份「当前展开提示的 runId」够用。
@@ -110,12 +105,6 @@ export function TerminalDock(): JSX.Element {
     // 会话已关闭后的迟到 chunk 直接丢弃,避免为死 runId 建无人清理的 pending 缓冲
     if (!useTerminalStore.getState().sessions.some((s) => s.runId === runId)) return
 
-    // 失败信号只判一次:命中过的终端不再跑正则,免得每个 chunk 都扫一遍
-    if (!errorRunIdsRef.current.has(runId) && looksLikeError(chunk)) {
-      errorRunIdsRef.current.add(runId)
-      setErrorRunIds([...errorRunIdsRef.current])
-    }
-
     const writer = writers.current.get(runId)
     if (writer) {
       writer(chunk)
@@ -125,15 +114,6 @@ export function TerminalDock(): JSX.Element {
     pending.push(chunk)
     buffers.current.set(runId, pending)
   })
-
-  /** 撤销某几个终端的报错标记(终端关闭、或用户已经点过「问 AI」) */
-  const forgetErrors = (runIds: readonly string[]): void => {
-    let changed = false
-    for (const id of runIds) {
-      changed = errorRunIdsRef.current.delete(id) || changed
-    }
-    if (changed) setErrorRunIds([...errorRunIdsRef.current])
-  }
 
   const handleClose = async (runId: string): Promise<void> => {
     try {
@@ -148,7 +128,6 @@ export function TerminalDock(): JSX.Element {
     writers.current.delete(runId)
     buffers.current.delete(runId)
     readers.current.delete(runId)
-    forgetErrors([runId])
   }
 
   const handleCloseAll = async (): Promise<void> => {
@@ -161,8 +140,6 @@ export function TerminalDock(): JSX.Element {
     writers.current.clear()
     buffers.current.clear()
     readers.current.clear()
-    errorRunIdsRef.current.clear()
-    setErrorRunIds([])
     useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
   }
 
@@ -182,7 +159,6 @@ export function TerminalDock(): JSX.Element {
     terminalActions.removeMany(closed)
     // 规格:保留者成为激活态(原本可能是别的卡片在激活)
     terminalActions.setActive(runId)
-    forgetErrors(closed)
     closed.forEach((id) => {
       writers.current.delete(id)
       buffers.current.delete(id)
@@ -218,8 +194,6 @@ export function TerminalDock(): JSX.Element {
     })
 
     window.api.clipboard.writeText(prompt)
-    // 点过一次就撤掉角标:用户已经看过这段输出了
-    forgetErrors([runId])
     // 文本随事件一起过去:面板展开后能自动填进输入框(填不进去就用这份剪贴板)
     window.dispatchEvent(
       new CustomEvent<WebPanelOpenDetail>(WEB_PANEL_OPEN_EVENT, { detail: { text: prompt } })
@@ -329,7 +303,6 @@ export function TerminalDock(): JSX.Element {
             // 同一时刻鼠标只可能停在一个按钮上,单 key 就够,不必每个按钮一份 state
             const maxTipKey = `${s.runId}:max`
             const aiTipKey = `${s.runId}:ai`
-            const hasError = errorRunIds.includes(s.runId)
             return (
               <div
                 key={s.runId}
@@ -400,33 +373,24 @@ export function TerminalDock(): JSX.Element {
                       <Badge color="#34C759" />
                     )}
                     {/* 单终端级别的入口:每张卡片只对自己那段输出负责,不依赖「谁是激活终端」 */}
-                    <span style={{ position: 'relative', display: 'inline-flex' }}>
-                      <Tooltip
-                        title="让 AI 看看这段输出"
-                        open={tipRunId === aiTipKey}
-                        onOpenChange={(open) =>
-                          setTipRunId((prev) => (open ? aiTipKey : prev === aiTipKey ? null : prev))
-                        }
-                      >
-                        <Button
-                          type="text"
-                          size="small"
-                          aria-label={`问 AI:${s.title}`}
-                          icon={<RobotOutlined />}
-                          onClick={() => {
-                            setTipRunId(null)
-                            handleAskAi(s.runId)
-                          }}
-                        />
-                      </Tooltip>
-                      {hasError ? (
-                        <span
-                          className="app-ai-dot"
-                          role="img"
-                          aria-label={`${s.title} 的输出可能有异常`}
-                        />
-                      ) : null}
-                    </span>
+                    <Tooltip
+                      title="让 AI 看看这段输出"
+                      open={tipRunId === aiTipKey}
+                      onOpenChange={(open) =>
+                        setTipRunId((prev) => (open ? aiTipKey : prev === aiTipKey ? null : prev))
+                      }
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        aria-label={`问 AI:${s.title}`}
+                        icon={<RobotOutlined />}
+                        onClick={() => {
+                          setTipRunId(null)
+                          handleAskAi(s.runId)
+                        }}
+                      />
+                    </Tooltip>
                     {/* 受控 open:antd 的 Tooltip 默认 hover 触发、点击不关闭 —— 鼠标停在按钮上
                         不动时,点完按钮提示会一直挂在按钮上方(用户反馈的现象)。这里点击即收起;
                         mouseleave 仍走 antd 的 onOpenChange 正常关闭,两者不冲突 */}

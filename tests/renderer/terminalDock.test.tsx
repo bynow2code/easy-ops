@@ -641,29 +641,7 @@ describe('复制上下文问 AI', () => {
     window.removeEventListener(WEB_PANEL_OPEN_EVENT, opened)
   })
 
-  it('只有出问题的那个终端点亮角标', () => {
-    const api = setupApi()
-    useTerminalStore.setState({
-      sessions: [session('r1', 'A'), session('r2', 'B')],
-      activeRunId: 'r1',
-      maximizedRunId: null
-    })
-
-    renderDockInApp()
-
-    const push = api.pty.onData.mock.calls[0]?.[0] as
-      | ((payload: { runId: string; chunk: string }) => void)
-      | undefined
-    expect(push).toBeTruthy()
-    act(() => {
-      push!({ runId: 'r2', chunk: 'bash: foo: command not found\r\n' })
-    })
-
-    expect(screen.getByLabelText('B 的输出可能有异常')).toBeTruthy()
-    expect(screen.queryByLabelText('A 的输出可能有异常')).toBeNull()
-  })
-
-  it('点过之后该卡片的角标熄灭', async () => {
+  it('输出里有报错也不会自动提示 —— 由用户自己判断要不要问', () => {
     const api = setupApi()
     useTerminalStore.setState({ sessions: [session('r1', 'A')], activeRunId: 'r1', maximizedRunId: null })
 
@@ -676,9 +654,8 @@ describe('复制上下文问 AI', () => {
       push!({ runId: 'r1', chunk: 'bash: foo: command not found\r\n' })
     })
 
-    expect(screen.getByLabelText('A 的输出可能有异常')).toBeTruthy()
-
-    fireEvent.click(screen.getByLabelText('问 AI:A'))
-    await waitFor(() => expect(screen.queryByLabelText('A 的输出可能有异常')).toBeNull())
+    // 入口常驻可见,但不做任何「检测到错误」的提示:没有角标、没有脉冲、没有文案变化
+    expect(screen.getByLabelText('问 AI:A')).toBeTruthy()
+    expect(document.querySelector('.app-ai-dot')).toBeNull()
   })
 })
