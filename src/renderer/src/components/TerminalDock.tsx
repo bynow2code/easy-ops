@@ -238,17 +238,20 @@ export function TerminalDock(): JSX.Element {
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          // 最大化时只剩「关闭全部」,靠右即可;终端数量在单卡片视图里是噪音
+          justifyContent: isMaximized ? 'flex-end' : 'space-between',
           gap: 8,
           padding: isMaximized ? '0 0 8px' : '0 2px 8px',
           flex: '0 0 auto'
         }}
       >
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {sessions.length} 个终端
-          </Typography.Text>
-        </span>
+        {!isMaximized ? (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {sessions.length} 个终端
+            </Typography.Text>
+          </span>
+        ) : null}
         <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
           关闭全部
         </Button>

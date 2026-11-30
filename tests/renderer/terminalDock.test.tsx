@@ -189,6 +189,21 @@ describe('终端瀑布流', () => {
     expect(useTerminalStore.getState().sessions).toEqual([])
   })
 
+  it('最大化时不显示「N 个终端」提示', () => {
+    setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'A'), session('r2', 'B')],
+      activeRunId: 'r1',
+      maximizedRunId: 'r1'
+    })
+
+    renderDock()
+
+    // 单卡片视图里这个计数是噪音;关闭全部仍保留
+    expect(screen.queryByText(/个终端/)).toBeNull()
+    expect(screen.getByRole('button', { name: /关\s?闭\s?全\s?部/ })).toBeTruthy()
+  })
+
   it('关闭单张卡片只关掉那一个终端', async () => {
     const api = setupApi()
     useTerminalStore.setState({ sessions: [session('r1', 'A'), session('r2', 'B')], activeRunId: 'r1', maximizedRunId: null })
