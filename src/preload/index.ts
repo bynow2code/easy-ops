@@ -91,6 +91,15 @@ const api = {
       canceled: boolean
       stats?: { imported: number; groups: number; warnings: string[] }
     }> => ipcRenderer.invoke('config:import')
+  },
+  ai: {
+    /**
+     * 往指定 webview 的输入框插入文本(走 CDP 的 Input.insertText)。
+     * 调用方必须先在页面内聚焦输入框(见 WebPanel 的 FOCUS_COMPOSER_SCRIPT):
+     * 主进程只负责协议级插入,不做任何 DOM 判断。
+     */
+    insertText: (webContentsId: number, text: string): Promise<{ ok: boolean; reason?: string }> =>
+      ipcRenderer.invoke('ai:insertText', { webContentsId, text })
   }
 }
 

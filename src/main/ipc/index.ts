@@ -3,6 +3,7 @@ import type { Settings } from '../../shared/types'
 import type { ScriptsStore } from '../store/scripts'
 import type { SettingsStore } from '../store/settings'
 import { registerGroupIpc } from './groups'
+import { registerAiIpc } from './ai'
 import { registerConfigIpc } from './config'
 import { registerScriptIpc } from './scripts'
 import { registerShellIpc } from './shell'
@@ -22,6 +23,7 @@ export function registerIpc(ctx: IpcContext): { updaterHandle: ReturnType<typeof
   registerShellIpc(ctx.getWindow, ctx.settings)
   registerConfigIpc({ getWindow: ctx.getWindow, scripts: ctx.scripts, settings: ctx.settings })
   registerWindowIpc(ctx.getWindow)
+  registerAiIpc()
 
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),

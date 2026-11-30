@@ -10,6 +10,7 @@ import type { Settings } from '../../src/shared/types'
 interface ApiMock {
   settings: { get: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> }
   app: { openExternal: ReturnType<typeof vi.fn> }
+  ai: { insertText: ReturnType<typeof vi.fn> }
 }
 
 function makeSettings(over: Partial<Settings> = {}): Settings {
@@ -35,7 +36,8 @@ function setupApi(settings: Settings): ApiMock {
       get: vi.fn(async () => settings),
       update: vi.fn(async (patch: Partial<Settings>) => ({ ...settings, ...patch }))
     },
-    app: { openExternal: vi.fn(async () => undefined) }
+    app: { openExternal: vi.fn(async () => undefined) },
+    ai: { insertText: vi.fn(async () => ({ ok: true })) }
   }
   ;(window as unknown as { api: ApiMock }).api = api
   return api
@@ -149,5 +151,50 @@ describe('网页面板', () => {
     expect(await screen.findByText('还没有站点,添加一个网页就能在这里打开')).toBeTruthy()
     expect(screen.getByRole('button', { name: /添加站点/ })).toBeTruthy()
     expect(webviewEl()).toBeNull()
+  })
+
+  it('事件带文本时,先聚焦输入框再交给主进程粘贴', async () => {
+    const api = setupApi(makeSettings({ webPanelOpen: true }))
+    renderPanel()
+    await waitFor(() => expect(webviewEl()).not.toBeNull())
+
+    // jsdom 造不出真的 webview:手工补上三个原生方法,验证调用次序与参数
+    const element = webviewEl() as unknown as {
+      executeJavaScript: ReturnType<typeof vi.fn>
+      getWebContentsId: ReturnType<typeof vi.fn>
+      isLoading: ReturnType<typeof vi.fn>
+    }
+    element.executeJavaScript = vi.fn(async () => true)
+    element.getWebContentsId = vi.fn(() => 42)
+    element.isLoading = vi.fn(() => false)
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'hello' } }))
+    })
+
+    await waitFor(() => expect(api.ai.insertText).toHaveBeenCalledWith(42, 'hello'))
+    expect(element.executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('页面里找不到输入框时安静降级:不调用粘贴,也不报错', async () => {
+    const api = setupApi(makeSettings({ webPanelOpen: true }))
+    renderPanel()
+    await waitFor(() => expect(webviewEl()).not.toBeNull())
+
+    const element = webviewEl() as unknown as {
+      executeJavaScript: ReturnType<typeof vi.fn>
+      getWebContentsId: ReturnType<typeof vi.fn>
+      isLoading: ReturnType<typeof vi.fn>
+    }
+    element.executeJavaScript = vi.fn(async () => false)
+    element.getWebContentsId = vi.fn(() => 42)
+    element.isLoading = vi.fn(() => false)
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'x' } }))
+    })
+
+    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalled())
+    expect(api.ai.insertText).not.toHaveBeenCalled()
   })
 })

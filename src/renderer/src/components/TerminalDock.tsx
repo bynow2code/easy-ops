@@ -8,7 +8,7 @@ import { usePtyEvents } from '../hooks/usePtyEvents'
 import { TerminalView } from './TerminalView'
 import { toUserMessage } from '../utils/toUserMessage'
 import { buildAiPrompt } from '../utils/aiContext'
-import { WEB_PANEL_OPEN_EVENT } from '../utils/appEvents'
+import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 
 /** 卡片固定高度,终端多了整体纵向滚动 */
 const CARD_HEIGHT = 340
@@ -186,11 +186,15 @@ export function TerminalDock(): JSX.Element {
     })
 
     window.api.clipboard.writeText(prompt)
-    window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT))
+    // 文本随事件一起过去:面板展开后能自动填进输入框(填不进去就用这份剪贴板)
+    window.dispatchEvent(
+      new CustomEvent<WebPanelOpenDetail>(WEB_PANEL_OPEN_EVENT, { detail: { text: prompt } })
+    )
     message.success({
-      content: '已复制终端上下文,粘贴到右侧面板后补充你的问题',
-      key: 'ask-ai-copied',
-      duration: 2.4
+      content: '已复制终端上下文',
+      // 与 WebPanel 的填入成功提示共用 key:填进去了就地换成「已填入」,不叠两条
+      key: 'ask-ai',
+      duration: 1.2
     })
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Dropdown, Typography } from 'antd'
+import { App, Button, Dropdown, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   CaretDownOutlined,
@@ -18,13 +18,39 @@ import {
 } from '../../../shared/webPanel'
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
-import { WEB_PANEL_OPEN_EVENT } from '../utils/appEvents'
+import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
+import { FOCUS_COMPOSER_SCRIPT } from '../utils/fillComposer'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
 
-/** webview 元素上实际会用到的原生方法:React 自带的 HTMLWebViewElement 里没有 reload */
-type WebviewElement = HTMLElement & { reload?: () => void; getURL?: () => string }
+/** webview 元素上实际会用到的原生方法:React 自带的 HTMLWebViewElement 里不全 */
+type WebviewElement = HTMLElement & {
+  reload?: () => void
+  getURL?: () => string
+  isLoading?: () => boolean
+  getWebContentsId?: () => number
+  executeJavaScript?: (code: string) => Promise<unknown>
+}
+
+/**
+ * 把文本填进当前页面的输入框。
+ * 两步:页面内聚焦输入框(唯一依赖站点 DOM 的一步)→ 主进程经 CDP 插入文本。
+ * 任一步不成立就返回 false,调用方安静降级 —— 剪贴板里已经有内容,用户手动粘即可。
+ */
+async function fillComposer(element: WebviewElement, text: string): Promise<boolean> {
+  if (!element.executeJavaScript || !element.getWebContentsId) return false
+  // 页面还在加载时 DOM 基本是空的,这时候找输入框必然落空
+  if (element.isLoading?.()) return false
+  const webContentsId = element.getWebContentsId()
+  if (typeof webContentsId !== 'number') return false
+
+  const focused = await element.executeJavaScript(FOCUS_COMPOSER_SCRIPT)
+  if (focused !== true) return false
+
+  const result = await window.api.ai.insertText(webContentsId, text)
+  return result.ok
+}
 
 /**
  * allowpopups 必须作为字符串进 DOM。
@@ -44,6 +70,7 @@ const ALLOW_POPUPS = { allowpopups: 'true' } as unknown as { allowpopups?: boole
  * —— 布局比例是这块 UI 的私事,没必要让 App.tsx 再维护一套读写。
  */
 export function WebPanel(): JSX.Element | null {
+  const { message } = App.useApp()
   const [loaded, setLoaded] = useState(false)
   const [sites, setSites] = useState<WebPanelSite[]>([])
   const [siteId, setSiteId] = useState('')
@@ -87,13 +114,37 @@ export function WebPanel(): JSX.Element | null {
       })
   }, [])
 
-  // 终端卡片「复制上下文问 AI」复制完会派这个事件:把面板拉出来,用户直接粘贴。
-  // 已经展开时 setOpen(true) 是空操作,不会打断当前页面
+  // 终端卡片「复制上下文问 AI」:带上文本时顺手填进输入框,不带就只展开(旧行为)。
+  // 面板已经展开时 setOpen(true) 是空操作,不会打断当前页面
   useEffect(() => {
-    const openPanel = (): void => setOpen(true)
-    window.addEventListener(WEB_PANEL_OPEN_EVENT, openPanel)
-    return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, openPanel)
-  }, [])
+    const handleOpen = (event: Event): void => {
+      setOpen(true)
+      const text = (event as CustomEvent<WebPanelOpenDetail>).detail?.text
+      if (!text) return
+
+      // 等这一帧渲染完:首次展开时 webview 是刚挂载的,ref 要到渲染后才有值
+      window.setTimeout(() => {
+        const element = webviewRef.current
+        if (!element) return
+        fillComposer(element, text)
+          .then((ok) => {
+            // 失败不额外提示,也不覆盖「已复制」那条:用户手里已经有内容了
+            if (!ok) return
+            message.success({
+              content: '已填入对话框,检查后按 Enter 发送',
+              key: 'ask-ai',
+              duration: 2.4
+            })
+          })
+          .catch((err) => {
+            console.error('[WebPanel] 自动填入失败,回退到手动粘贴:', err)
+          })
+      }, 0)
+    }
+
+    window.addEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
+    return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
+  }, [message])
 
   // 一旦展开过就不再卸载内容区(见 everOpened 注释)
   useEffect(() => {
