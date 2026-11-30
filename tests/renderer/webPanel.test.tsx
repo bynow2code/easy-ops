@@ -179,6 +179,43 @@ describe('网页面板', () => {
     expect(panel.style.flex).toContain('0 0')
   })
 
+  it('进入终端最大化时面板自动收起,退出后再展开仍保留页面', async () => {
+    setupApi(makeSettings({ webPanelOpen: true }))
+    renderPanel()
+    await waitFor(() => expect(webviewEl()).not.toBeNull())
+    expect(screen.getByLabelText('收起网页面板')).toBeTruthy()
+
+    act(() => {
+      useTerminalStore.setState({ maximizedRunId: 'r1' })
+    })
+
+    // 最大化是专注看输出的场景:AI 条收起成一条头部,但 webview 不卸载
+    expect(screen.getByLabelText('展开网页面板')).toBeTruthy()
+    expect(webviewEl()).not.toBeNull()
+
+    act(() => {
+      useTerminalStore.setState({ maximizedRunId: null })
+    })
+    // 退出最大化不自动展开:是否展开交给用户
+    expect(screen.getByLabelText('展开网页面板')).toBeTruthy()
+  })
+
+  it('已经在最大化时点问 AI 仍能展开面板', async () => {
+    setupApi(makeSettings({ webPanelOpen: false }))
+    renderPanel()
+    await waitFor(() => expect(screen.getByLabelText('展开网页面板')).toBeTruthy())
+
+    act(() => {
+      useTerminalStore.setState({ maximizedRunId: 'r1' })
+    })
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'hello' } }))
+    })
+
+    await waitFor(() => expect(screen.getByLabelText('收起网页面板')).toBeTruthy())
+  })
+
   it('事件带文本时,把注入脚本送进页面上下文(不依赖窗口焦点)', async () => {
     setupApi(makeSettings({ webPanelOpen: true }))
     renderPanel()

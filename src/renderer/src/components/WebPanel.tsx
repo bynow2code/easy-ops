@@ -20,6 +20,7 @@ import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 import { fillAfterLoad } from '../utils/fillComposer'
+import { useTerminalStore } from '../store/useTerminalStore'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -93,6 +94,14 @@ export function WebPanel(): JSX.Element | null {
 
   const rootRef = useRef<HTMLDivElement>(null)
 
+  /**
+   * 进入终端最大化时把面板收起:最大化是专注看输出的场景,展开的网页区是噪音。
+   * 已经在最大化时点「问 AI」仍会展开(事件里 setOpen(true)),用完可自行收起。
+   * 只在「非最大化 → 最大化」这一刻收起,不在最大化期间反复改 open。
+   */
+  const maximizedRunId = useTerminalStore((s) => s.maximizedRunId)
+  const wasMaximizedRef = useRef(false)
+
   const webviewRef = useRef<WebviewElement>(null)
   // 每次「问 AI」递增:上一轮还在等 dom-ready 时,新一轮要能立刻把它掐掉,
   // 否则慢加载的旧请求会在新请求之后写入,把新文本盖回去
@@ -156,6 +165,15 @@ export function WebPanel(): JSX.Element | null {
     window.addEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
     return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
   }, [message])
+
+  // 进入最大化的那一刻收起面板。必须等设置读完(loaded)再判,否则会被
+  // settings.get() 里的 setOpen(settings.webPanelOpen) 覆盖回去。
+  useEffect(() => {
+    if (!loaded) return
+    const maximized = maximizedRunId !== null
+    if (maximized && !wasMaximizedRef.current) setOpen(false)
+    wasMaximizedRef.current = maximized
+  }, [maximizedRunId, loaded])
 
   // 一旦展开过就不再卸载内容区(见 everOpened 注释)
   useEffect(() => {
