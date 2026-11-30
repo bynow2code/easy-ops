@@ -319,6 +319,24 @@ describe('卡片头部右键菜单', () => {
     expect(menuItem('关闭此终端').className).not.toContain('danger')
   })
 
+  it('最大化时右键菜单只留问 AI 与关闭此终端', async () => {
+    setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'A'), session('r2', 'B')],
+      activeRunId: 'r1',
+      maximizedRunId: 'r1'
+    })
+
+    renderDock()
+    fireEvent.contextMenu(screen.getByTestId('card-head-r1'))
+
+    expect(await screen.findByText('复制上下文问 AI')).toBeTruthy()
+    expect(menuItem('关闭此终端')).toBeTruthy()
+    // 关其他/全部是多卡片视图的操作,最大化时先还原再用
+    expect(screen.queryByText('关闭其他终端')).toBeNull()
+    expect(screen.queryByText('关闭全部')).toBeNull()
+  })
+
   it('关闭其他终端:只保留被右键的那张,并让它成为激活态', async () => {
     const api = setupApi()
     useTerminalStore.setState({
@@ -353,22 +371,9 @@ describe('卡片头部右键菜单', () => {
     expect(menuItem('关闭全部').className).not.toContain('disabled')
   })
 
-  it('最大化态下关闭其他:隐藏的卡片同样被关,保留者仍保持最大化', async () => {
-    const api = setupApi()
-    useTerminalStore.setState({
-      sessions: [session('r1', 'A'), session('r2', 'B')],
-      activeRunId: 'r1',
-      maximizedRunId: 'r2'
-    })
-
-    renderDock()
-    fireEvent.contextMenu(screen.getByTestId('card-head-r2'))
-    fireEvent.click(await screen.findByText('关闭其他终端'))
-
-    await waitFor(() => expect(api.pty.close).toHaveBeenCalledWith('r1'))
-    expect(useTerminalStore.getState().sessions.map((s) => s.runId)).toEqual(['r2'])
-    expect(useTerminalStore.getState().maximizedRunId).toBe('r2')
-  })
+  // 规格反转:最大化态下「关闭其他终端」已从菜单移除(先还原再操作),
+  // 因此原先「最大化态下从菜单关其他、保留者仍最大化」的用例不再适用。
+  // 新行为由上面「最大化时右键菜单只留问 AI 与关闭此终端」一条覆盖。
 
   it('某个终端关不掉时:其余照关,失败的卡片留在列表并提示', async () => {
     const api = setupApi()

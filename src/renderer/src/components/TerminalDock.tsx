@@ -29,14 +29,26 @@ const BACK_TO_TOP_THRESHOLD = 200
  * 两项文字与其余错开);危险色只给「关闭全部」—— 前几项都以被右键的卡片为参照、
  * 影响范围可预期,只有「关闭全部」的范围不受右键目标约束。
  */
-const terminalMenuItems = (canCloseOthers: boolean): MenuProps['items'] => [
-  { key: 'ask-ai', label: '复制上下文问 AI' },
-  { type: 'divider' },
-  { key: 'close-self', label: '关闭此终端' },
-  { key: 'close-others', label: '关闭其他终端', disabled: !canCloseOthers },
-  { type: 'divider' },
-  { key: 'close-all', label: '关闭全部', danger: true }
-]
+/**
+ * 卡片头部的右键菜单。
+ * 最大化时只留对当前这张卡片有意义的两项 —— 关其他/全部属于多卡片视图的操作,
+ * 得先还原退出最大化再做(工具条在最大化时也是整条隐藏的),菜单里留着只会误导。
+ */
+const terminalMenuItems = (maximized: boolean, canCloseOthers: boolean): MenuProps['items'] =>
+  maximized
+    ? [
+        { key: 'ask-ai', label: '复制上下文问 AI' },
+        { type: 'divider' },
+        { key: 'close-self', label: '关闭此终端' }
+      ]
+    : [
+        { key: 'ask-ai', label: '复制上下文问 AI' },
+        { type: 'divider' },
+        { key: 'close-self', label: '关闭此终端' },
+        { key: 'close-others', label: '关闭其他终端', disabled: !canCloseOthers },
+        { type: 'divider' },
+        { key: 'close-all', label: '关闭全部', danger: true }
+      ]
 
 export function TerminalDock(): JSX.Element {
   const sessions = useTerminalStore((s) => s.sessions)
@@ -329,7 +341,7 @@ export function TerminalDock(): JSX.Element {
                     setOpenMenuId((prev) => (open ? s.runId : prev === s.runId ? null : prev))
                   }
                   menu={{
-                    items: terminalMenuItems(sessions.length > 1),
+                    items: terminalMenuItems(isMaximized, sessions.length > 1),
                     // 浮层挂在 body 上;阻止冒泡,避免将来给头部加点击行为时被误触
                     onClick: ({ key, domEvent }) => {
                       domEvent.stopPropagation()
