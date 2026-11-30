@@ -19,7 +19,7 @@ import {
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
-import { FOCUS_COMPOSER_SCRIPT } from '../utils/fillComposer'
+import { buildFillScript, parseFillResult } from '../utils/fillComposer'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -29,27 +29,27 @@ type WebviewElement = HTMLElement & {
   reload?: () => void
   getURL?: () => string
   isLoading?: () => boolean
-  getWebContentsId?: () => number
   executeJavaScript?: (code: string) => Promise<unknown>
 }
 
 /**
- * 把文本填进当前页面的输入框。
- * 两步:页面内聚焦输入框(唯一依赖站点 DOM 的一步)→ 主进程经 CDP 插入文本。
- * 任一步不成立就返回 false,调用方安静降级 —— 剪贴板里已经有内容,用户手动粘即可。
+ * 把文本填进当前页面的输入框 —— 完全在页面上下文里完成(见 utils/fillComposer.ts)。
+ * 不走 CDP、不需要窗口焦点:用户点的是终端卡片上的按钮,焦点通常还在主窗口,
+ * 依赖 webContents 焦点的方案(Input.insertText / 模拟粘贴键)在这种场景下不生效。
  */
 async function fillComposer(element: WebviewElement, text: string): Promise<boolean> {
-  if (!element.executeJavaScript || !element.getWebContentsId) return false
+  if (!element.executeJavaScript) return false
   // 页面还在加载时 DOM 基本是空的,这时候找输入框必然落空
   if (element.isLoading?.()) return false
-  const webContentsId = element.getWebContentsId()
-  if (typeof webContentsId !== 'number') return false
 
-  const focused = await element.executeJavaScript(FOCUS_COMPOSER_SCRIPT)
-  if (focused !== true) return false
-
-  const result = await window.api.ai.insertText(webContentsId, text)
-  return result.ok
+  const raw = await element.executeJavaScript(buildFillScript(text))
+  const result = parseFillResult(raw)
+  if (!result.ok) {
+    // 降级是预期路径,不弹窗;留一条日志,方便下次区分「没找到输入框」还是「被编辑器拒绝」
+    console.warn('[EasyOps] 自动填入未生效:', result.reason, result.tag ?? '')
+    return false
+  }
+  return true
 }
 
 /**

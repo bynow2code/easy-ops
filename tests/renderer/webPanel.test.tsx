@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from 'antd'
 import { installJsdomShims } from './jsdomShims'
@@ -10,7 +10,6 @@ import type { Settings } from '../../src/shared/types'
 interface ApiMock {
   settings: { get: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> }
   app: { openExternal: ReturnType<typeof vi.fn> }
-  ai: { insertText: ReturnType<typeof vi.fn> }
 }
 
 function makeSettings(over: Partial<Settings> = {}): Settings {
@@ -36,8 +35,7 @@ function setupApi(settings: Settings): ApiMock {
       get: vi.fn(async () => settings),
       update: vi.fn(async (patch: Partial<Settings>) => ({ ...settings, ...patch }))
     },
-    app: { openExternal: vi.fn(async () => undefined) },
-    ai: { insertText: vi.fn(async () => ({ ok: true })) }
+    app: { openExternal: vi.fn(async () => undefined) }
   }
   ;(window as unknown as { api: ApiMock }).api = api
   return api
@@ -58,6 +56,12 @@ function webviewEl(): Element | null {
 beforeEach(() => {
   cleanup()
   installJsdomShims()
+  // 降级路径会打 console.warn(预期内),静音以免测试输出被刷屏
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('网页面板', () => {
@@ -153,48 +157,48 @@ describe('网页面板', () => {
     expect(webviewEl()).toBeNull()
   })
 
-  it('事件带文本时,先聚焦输入框再交给主进程粘贴', async () => {
-    const api = setupApi(makeSettings({ webPanelOpen: true }))
+  it('事件带文本时,把注入脚本送进页面上下文(不依赖窗口焦点)', async () => {
+    setupApi(makeSettings({ webPanelOpen: true }))
     renderPanel()
     await waitFor(() => expect(webviewEl()).not.toBeNull())
 
-    // jsdom 造不出真的 webview:手工补上三个原生方法,验证调用次序与参数
+    // jsdom 造不出真的 webview:补上两个原生方法,验证注入脚本确实被执行、文本确实在脚本里
     const element = webviewEl() as unknown as {
       executeJavaScript: ReturnType<typeof vi.fn>
-      getWebContentsId: ReturnType<typeof vi.fn>
       isLoading: ReturnType<typeof vi.fn>
     }
-    element.executeJavaScript = vi.fn(async () => true)
-    element.getWebContentsId = vi.fn(() => 42)
     element.isLoading = vi.fn(() => false)
+    element.executeJavaScript = vi.fn(async () =>
+      JSON.stringify({ ok: true, strategy: 'native-setter', tag: 'textarea' })
+    )
 
     act(() => {
       window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'hello' } }))
     })
 
-    await waitFor(() => expect(api.ai.insertText).toHaveBeenCalledWith(42, 'hello'))
-    expect(element.executeJavaScript).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalledTimes(1))
+    // 文本以 JSON 字面量嵌在脚本里,确保换行/引号不会被拼坏
+    expect(element.executeJavaScript.mock.calls[0][0]).toContain('"hello"')
   })
 
-  it('页面里找不到输入框时安静降级:不调用粘贴,也不报错', async () => {
-    const api = setupApi(makeSettings({ webPanelOpen: true }))
+  it('页面里找不到输入框时安静降级:只试一次,不抛错', async () => {
+    setupApi(makeSettings({ webPanelOpen: true }))
     renderPanel()
     await waitFor(() => expect(webviewEl()).not.toBeNull())
 
     const element = webviewEl() as unknown as {
       executeJavaScript: ReturnType<typeof vi.fn>
-      getWebContentsId: ReturnType<typeof vi.fn>
       isLoading: ReturnType<typeof vi.fn>
     }
-    element.executeJavaScript = vi.fn(async () => false)
-    element.getWebContentsId = vi.fn(() => 42)
     element.isLoading = vi.fn(() => false)
+    element.executeJavaScript = vi.fn(async () => JSON.stringify({ ok: false, reason: 'not-found' }))
 
     act(() => {
       window.dispatchEvent(new CustomEvent(WEB_PANEL_OPEN_EVENT, { detail: { text: 'x' } }))
     })
 
-    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalled())
-    expect(api.ai.insertText).not.toHaveBeenCalled()
+    await waitFor(() => expect(element.executeJavaScript).toHaveBeenCalledTimes(1))
+    // 失败即止:不再补一次其它策略,也不把错误抛给用户(剪贴板里已经有内容)
+    expect(element.executeJavaScript).toHaveBeenCalledTimes(1)
   })
 })

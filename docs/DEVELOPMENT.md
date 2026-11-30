@@ -30,7 +30,7 @@ src/
 ├── main/          # 主进程（CJS 输出）
 │   ├── index.ts       # 入口：单实例锁、store 装配、IPC 注册、退出时回收终端
 │   ├── window.ts      # 窗口创建
-│   ├── ipc/           # IPC 通道注册（scripts / groups / shell / pty / config / updater / window / ai；settings 与 app 内联在 index.ts）
+│   ├── ipc/           # IPC 通道注册（scripts / groups / shell / pty / config / updater / window；settings 与 app 内联在 index.ts）
 │   ├── store/         # 数据层：scripts、settings、persistence、transfer（导入导出）
 │   ├── pty/           # 终端：PtyManager（唯一会话表，经 nodePtyAdapter 适配）、shell 检测与解析（shell / shellResolver / env）、runner、title、probe（启动探测）
 │   └── updater/       # 更新：version、progress、mac（自研替换）、win-linux（electron-updater）
@@ -60,11 +60,11 @@ src/
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
 - **网页面板用 `<webview>` + 逐站点 `persist:` 分区**：webview 是独立 webContents，不受 `X-Frame-Options` / CSP `frame-ancestors` 约束（换成 iframe 会被这些头直接挡死，这是选型的唯一理由）。安全闸门在 `window.ts` 的 `will-attach-webview`：剥掉 preload、禁 Node、强制 contextIsolation/sandbox，且只放行 http(s)。分区名由站点 id 拼成（`persist:easyops-web-<id>`）——**改 id 等于换一份登录态**，所以站点 id 只允许 `[a-z0-9-]` 且落盘后不要动。站点列表的清洗只有 `shared/webPanel.ts` 一处（读盘、写盘 patch、配置导入三路共用）。
-- **自动填入走 CDP `Input.insertText`，不碰 DOM、不碰剪贴板**：改 DOM 会被 React 受控挡回去（赋 value 不触发状态更新，发送时还是旧内容）；模拟 Ctrl+V 要污染剪贴板、且依赖宿主窗口的焦点链。`ipc/ai.ts` 的做法是 attach 调试器 → `Input.insertText` → **立刻 detach**（一个 webContents 只能挂一个调试器，常驻会让用户按 F12 报「另一个调试器已附加」）。代价：用户已打开 DevTools 时 attach 失败，接口如实返回 `attach-failed`，渲染层降级到「复制到剪贴板」。页面内聚焦输入框的脚本在 `utils/fillComposer.ts`，是整条链唯一依赖站点 DOM 的地方。
+- **自动填入完全在页面上下文里做（`executeJavaScript`），不走 CDP**：真机验证过 `Input.insertText` 不生效——用户点的是终端卡片，webview 的 webContents 没有系统焦点，协议级输入被丢弃；且每次插入都要 attach/detach 调试器，与 DevTools 互斥。`utils/fillComposer.ts` 按输入框种类分三条路，可靠性递减：① textarea/input 用原生 setter 覆盖 `value` 再派发 `input`（React 受控组件只认这条，**直接赋 `.value` 不会触发 onChange**）；② contenteditable 全选后 `execCommand('insertText')`（触发 beforeinput/input）；③ 合成 `paste` 事件 + DataTransfer 兜底。统一是**覆盖**语义，连点两次不会叠成两份。失败时 `console.warn` 出 reason/tag，用来区分「选择器没命中」与「编辑器拒绝」。
 
 ## 测试
 
-vitest，**48 个测试文件、共 614 个用例**（2026-11 实测全绿），分两套环境：
+vitest，**48 个测试文件、共 619 个用例**（2026-11 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部
@@ -190,4 +190,4 @@ Windows / Linux 链路上必须知道的一件事（`src/main/updater/win-linux.
 - 三平台产物的首次安装体验（macOS 未签名时的 Gatekeeper 放行等）。
 - 最大化终端后把鼠标停在「关闭此终端」按钮上：**不应出现界面抖动或滚动条**。浮层伸出视口 → 根元素冒出占宽 8px 的滚动条 → 视口客户区变窄 → `fixed inset:0` 的最大化终端跟着变窄 → xterm refit，这条链在沙箱里测不到（headless 用悬浮滚动条，不占宽），只能在真机抽验；`theme.css` 的 `html, body { overflow: hidden }` 就是为掐断它。
 - 网页面板四件事（`webview` 在沙箱里起不来，单测只能覆盖到 DOM 层）：① 面板能加载站点首页；② 登录后**完全退出再启动**仍免登录（验证 `persist:easyops-web-<id>` 分区真的落盘）；③ 两个站点登录不同账号后互不串；④ 折叠再展开**不应重新加载页面**（`everOpened` 之后只 `display:none`，若出现白屏重载说明这条退化了）。
-- 「问 AI」的自动填入（`Input.insertText`）只能真机验：点按钮后文本是否真的进了输入框；插入完**按 F12 仍能打开 DevTools**（验证 detach 生效）；已打开 DevTools 时点按钮应降级成「只复制」而不是报错。
+- 「问 AI」的自动填入只能真机验：点卡片上的 AI 图标后，文本是否真的进了站点输入框。没进就看 devtools 控制台的 `[EasyOps] 自动填入未生效: <reason> <tag>`——`not-found` 说明候选选择器全没命中（站点结构变了），`bad-response` 说明 `executeJavaScript` 没拿到返回值，其余是编辑器拒绝写入。
