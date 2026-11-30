@@ -27,6 +27,14 @@ export const WEB_PANEL_SITES_MAX = 16
 export const DEFAULT_WEB_PANEL_RATIO = 45
 
 /**
+ * 网页内容区的最小高度(px)。
+ * 通用分栏下限是 25%,矮窗口里 25% 只有一百多像素,扣掉 38px 头部后
+ * AI 站点的输入框几乎占满整块,消息列表看着就是「不能滚动」。
+ * 240px 保证输入框之外还留得出可滚的消息区。
+ */
+export const WEB_PANEL_MIN_CONTENT_HEIGHT = 240
+
+/**
  * 首次启动的预设站点。
  * 内置项和自定义项走完全相同的增删改链路 —— 用户把某个不用的删掉也合法,
  * 所以它们只是默认值,不是"不可删除的固定项".

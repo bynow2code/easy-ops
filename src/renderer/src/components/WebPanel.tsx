@@ -10,6 +10,7 @@ import {
 import { clampSplitRatio } from '../../../shared/types'
 import {
   DEFAULT_WEB_PANEL_RATIO,
+  WEB_PANEL_MIN_CONTENT_HEIGHT,
   defaultWebPanelSites,
   normalizeWebPanelSites,
   resolveWebPanelSite,
@@ -24,6 +25,29 @@ import { useTerminalStore } from '../store/useTerminalStore'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
+
+/** 面板展开时的像素下限 = 内容区最小高度 + 头部 + 上下边框 */
+export const WEB_PANEL_MIN_HEIGHT = WEB_PANEL_MIN_CONTENT_HEIGHT + HEADER_HEIGHT + 2
+
+/**
+ * 把拖动得到的像素高度夹成比例:先保证不低于像素下限,再套通用比例区间。
+ *
+ * 通用 clampSplitRatio 的 25% 下限是按终端区定的 —— 矮窗口里 25% 只有一百多像素,
+ * 扣掉 38px 头部后网页区没剩下多少,AI 站点的输入框几乎占满,看着就是「不能滚动」。
+ * 这里改用像素夹,任何窗口高度下内容区都留得出可滚的空间。
+ */
+export function webPanelRatioFromPixels(
+  pixels: number,
+  containerHeight: number,
+  fallback = DEFAULT_WEB_PANEL_RATIO
+): number {
+  if (!Number.isFinite(pixels) || !(containerHeight > 0)) return fallback
+  const floored = Math.max(pixels, WEB_PANEL_MIN_HEIGHT)
+  const minRatio = (WEB_PANEL_MIN_HEIGHT / containerHeight) * 100
+  // 像素下限优先于通用 75% 上限:极矮容器里宁可面板占比超限,也要保住
+  // 内容区能滚动 —— 否则用户看到的就是「页面卡住不能滑」
+  return Math.max(clampSplitRatio((floored / containerHeight) * 100, fallback), minRatio)
+}
 
 /** webview 元素上实际会用到的原生方法:React 自带的 HTMLWebViewElement 里不全 */
 type WebviewElement = HTMLElement & {
@@ -266,13 +290,14 @@ export function WebPanel(): JSX.Element | null {
   /**
    * 面板压在终端下方:向上拖 = 面板变高。
    * 用父容器的可视高度换算 —— 面板自己的高度正被这次拖动改变,拿它当基准会自激。
+   * 换算时按像素下限夹,保证拖到最低时网页内容区仍够滚动。
    */
   const handleDrag = (clientY: number): void => {
     const parent = rootRef.current?.parentElement
     if (!parent) return
     const rect = parent.getBoundingClientRect()
     if (rect.height <= 0) return
-    setRatio(clampSplitRatio(((rect.bottom - clientY) / rect.height) * 100, DEFAULT_WEB_PANEL_RATIO))
+    setRatio(webPanelRatioFromPixels(rect.bottom - clientY, rect.height))
   }
 
   // 站点菜单:纯文字(与侧栏/终端卡片菜单同一约定,菜单项带图标会让文字与其余错开)
@@ -299,8 +324,17 @@ export function WebPanel(): JSX.Element | null {
           orientation="horizontal"
           label="调整终端与网页面板的高度"
           onDrag={handleDrag}
-          // Splitter 的 ArrowUp 传 -2(朝起点方向),而面板在下方:面板要跟着变大,故取反
-          onNudge={(delta) => setRatio((r) => clampSplitRatio(r - delta, DEFAULT_WEB_PANEL_RATIO))}
+          // Splitter 的 ArrowUp 传 -2(朝起点方向),而面板在下方:面板要跟着变大,故取反。
+          // 换算成像素再夹,与鼠标拖动共用同一个下限
+          onNudge={(delta) => {
+            const parent = rootRef.current?.parentElement
+            const height = parent?.getBoundingClientRect().height ?? 0
+            setRatio((r) =>
+              height > 0
+                ? webPanelRatioFromPixels(((r - delta) / 100) * height, height)
+                : clampSplitRatio(r - delta, DEFAULT_WEB_PANEL_RATIO)
+            )
+          }}
           onReset={() => setRatio(DEFAULT_WEB_PANEL_RATIO)}
         />
       ) : null}
@@ -314,7 +348,8 @@ export function WebPanel(): JSX.Element | null {
           flex: open ? `0 0 ${ratio}%` : '0 0 auto',
           display: 'flex',
           flexDirection: 'column',
-          minHeight: 0,
+          // 兜底:窗口 resize 或旧配置里 ratio 偏小时,展开态仍保住内容区的可滚高度
+          minHeight: open ? WEB_PANEL_MIN_HEIGHT : 0,
           border: '1px solid var(--app-hairline-strong)',
           borderRadius: 'var(--app-radius-lg)',
           overflow: 'hidden',
@@ -374,7 +409,9 @@ export function WebPanel(): JSX.Element | null {
           <div
             style={{
               flex: 1,
-              minHeight: 0,
+              // 内容区自己的下限,与面板 minHeight 双保险:无论 ratio 怎么变,
+              // 网页至少有 240px 可滚,AI 站点的消息列表不会被输入框挤没
+              minHeight: WEB_PANEL_MIN_CONTENT_HEIGHT,
               position: 'relative',
               // 折叠只隐藏、不卸载:webview 常驻,重新展开不会重新加载页面、丢掉对话上下文
               display: open ? 'flex' : 'none'
