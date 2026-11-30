@@ -22,11 +22,21 @@ export interface FillResult {
   reason?: string
 }
 
-/** 找输入框的候选链:标签 → 角色,最后按可见面积取最大的那个(聊天输入框通常是页面上最大的可编辑区) */
-export function buildFillScript(text: string): string {
+/**
+ * 找输入框并注入的脚本(在页面上下文执行)。
+ *
+ * 脚本内部会**等输入框出现**再写入:`did-finish-load` 只代表资源加载完,React 往往
+ * 还要再过几十到几百毫秒才把输入框画出来,那一刻直接注入必然落空(真机表现就是
+ * 「页面明明加载完了,但没填进去」)。用 MutationObserver 被动观察 DOM,不反复写、
+ * 不抢写,元素一出现就注入一次。
+ *
+ * 候选链:标签 → 角色,最后按可见面积取最大的那个(聊天输入框通常是页面上最大的可编辑区)。
+ */
+export function buildFillScript(text: string, waitTimeoutMs = 10000): string {
   const literal = JSON.stringify(text)
-  return `(() => {
+  return `(async () => {
   const TEXT = ${literal};
+  const WAIT_MS = ${waitTimeoutMs};
   const selectors = [
     'textarea',
     // contenteditable 有三种写法:"true"、""(空串也是可编辑)、"plaintext-only"。
@@ -35,28 +45,56 @@ export function buildFillScript(text: string): string {
     '[role="textbox"]',
     'input[type="text"]'
   ];
-  const found = [];
-
-  for (const selector of selectors) {
-    for (const element of document.querySelectorAll(selector)) {
-      if (element.disabled === true || element.readOnly === true) continue;
-      if (element.getAttribute('aria-disabled') === 'true') continue;
-      const rect = element.getBoundingClientRect();
-      // 页面上常藏着若干 0 尺寸的输入框,只认真正看得见且够大的
-      if (rect.width < 60 || rect.height < 16) continue;
-      found.push(element);
+  const findComposer = () => {
+    const found = [];
+    for (const selector of selectors) {
+      for (const element of document.querySelectorAll(selector)) {
+        if (element.disabled === true || element.readOnly === true) continue;
+        if (element.getAttribute('aria-disabled') === 'true') continue;
+        const rect = element.getBoundingClientRect();
+        // 页面上常藏着若干 0 尺寸的输入框,只认真正看得见且够大的
+        if (rect.width < 60 || rect.height < 16) continue;
+        found.push(element);
+      }
     }
-  }
+    if (found.length === 0) return null;
+    found.sort((a, b) => {
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      return rb.width * rb.height - ra.width * ra.height;
+    });
+    return found[0];
+  };
 
-  if (found.length === 0) return JSON.stringify({ ok: false, reason: 'not-found' });
+  const waitForComposer = () =>
+    new Promise((resolve) => {
+      const existing = findComposer();
+      if (existing) {
+        resolve(existing);
+        return;
+      }
+      let settled = false;
+      let timer;
+      const observer = new MutationObserver(() => {
+        const element = findComposer();
+        if (!element || settled) return;
+        settled = true;
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(element);
+      });
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        observer.disconnect();
+        resolve(null);
+      }, WAIT_MS);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    });
 
-  found.sort((a, b) => {
-    const ra = a.getBoundingClientRect();
-    const rb = b.getBoundingClientRect();
-    return rb.width * rb.height - ra.width * ra.height;
-  });
+  const element = await waitForComposer();
+  if (!element) return JSON.stringify({ ok: false, reason: 'not-found' });
 
-  const element = found[0];
   const tag = element.tagName.toLowerCase();
 
   try {
@@ -138,33 +176,30 @@ export interface FillOptions {
 }
 
 /**
- * 页面是否已经就绪。
+ * 能不能在页面里执行脚本。
  *
- * ⚠️ 不能只看 `isLoading()`:它返回 false 有两种含义 ——「已经加载完」和「还没开始加载」。
- * 刚挂载的 webview 属于后者,此时 DOM 还是空的,注入必然找不到输入框(真机上表现为
- * 「第一次点问 AI 没反应」)。`getURL()` 为空串才是「还没开始」的可靠信号,两者一起判。
- * attach 之前这两个方法都会抛错,那同样属于「没就绪」,必须继续等而不是放行。
+ * 只看 `getURL()`:抛错说明 webview 还没 attach,空串说明还没开始导航。
+ * **刻意不看 `isLoading()`** —— 页面还在加载也能执行脚本,而脚本内部自己会等输入框
+ * 出现,没必要等资源全部加载完(那反而会卡在 SPA 的二次渲染上)。
  */
-function isReady(target: FillTarget): boolean {
+function canExecute(target: FillTarget): boolean {
   try {
-    const url = target.getURL?.() ?? ''
-    const loading = target.isLoading?.() ?? true
-    return url.length > 0 && !loading
+    return (target.getURL?.() ?? '').length > 0
   } catch {
     return false
   }
 }
 
 /**
- * 等 webview 把页面**完全**加载完。
+ * 等页面可以执行脚本。
  *
- * 用 `did-finish-load` 而不是 `dom-ready`:后者只表示 DOM 解析完,首屏脚本可能还在跑,
- * 输入框还没画出来;等完全加载完,React 那层已经渲染好了。
- * 超时即认输 —— 认输后调用方什么都不做,剪贴板里已经有内容。
+ * 用 `dom-ready`(DOM 就绪),比 did-finish-load 早 —— 之后交给脚本内部的
+ * MutationObserver 等输入框,所以不需要等图片字体之类全部加载完。
+ * 超时即认输,调用方安静降级。
  */
-async function waitForFinish(target: FillTarget, timeoutMs: number): Promise<boolean> {
+async function waitUntilExecutable(target: FillTarget, timeoutMs: number): Promise<boolean> {
+  if (canExecute(target)) return true
   if (!target.addEventListener) return true
-  if (isReady(target)) return true
 
   return new Promise<boolean>((resolve) => {
     let settled = false
@@ -174,17 +209,17 @@ async function waitForFinish(target: FillTarget, timeoutMs: number): Promise<boo
       if (settled) return
       settled = true
       if (timer) clearTimeout(timer)
-      target.removeEventListener?.('did-finish-load', onFinished)
+      target.removeEventListener?.('dom-ready', onReady)
       resolve(value)
     }
-    function onFinished(): void {
+    function onReady(): void {
       finish(true)
     }
 
     timer = setTimeout(() => finish(false), timeoutMs)
-    target.addEventListener?.('did-finish-load', onFinished)
+    target.addEventListener?.('dom-ready', onReady)
     // 事件可能正好在「就绪检查」与「挂监听」之间触发,补一次检查兜住这个窗口
-    if (isReady(target)) finish(true)
+    if (canExecute(target)) finish(true)
   })
 }
 
@@ -203,9 +238,9 @@ export async function fillAfterLoad(
 
   if (!target.executeJavaScript) return { ok: false, reason: 'no-target' }
 
-  const loaded = await waitForFinish(target, loadTimeoutMs)
-  // 超时但页面其实已经就绪(事件漏接):仍然注入这一次,不算重试
-  if (!loaded && !isReady(target)) return { ok: false, reason: 'load-timeout' }
+  const executable = await waitUntilExecutable(target, loadTimeoutMs)
+  // 超时但页面其实已可执行(事件漏接):仍然注入这一次,不算重试
+  if (!executable && !canExecute(target)) return { ok: false, reason: 'load-timeout' }
   if (shouldAbort?.()) return { ok: false, reason: 'aborted' }
 
   try {
