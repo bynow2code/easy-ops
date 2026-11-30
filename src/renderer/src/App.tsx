@@ -353,15 +353,24 @@ export function ScriptDetail(): JSX.Element {
  *
  * 最大化时铺满视口的是这一层容器,而不是 TerminalDock 自己 —— 这样终端与网页面板
  * 始终在同一个框里,AI 条是内容框的底部一块,不会变成悬浮在终端之上的第二张卡片。
+ * 四周留 10px 边距:最大化内容整体不贴视口边,终端卡片与 AI 条都嵌在这层里。
+ * 容器本身不加描边 —— 里面两张卡片各有描边,容器再画一圈会变成三层框。
  */
 export function terminalColumnStyle(maximized: boolean): CSSProperties {
   return {
     ...(maximized
-      ? { position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--color-bg-base, #fff)' }
-      : { flex: 1 }),
+      ? {
+          position: 'fixed' as const,
+          inset: 10,
+          zIndex: 1000,
+          background: 'var(--color-bg-base, #fff)',
+          borderRadius: 'var(--app-radius-lg)',
+          padding: 10,
+          gap: 8
+        }
+      : { flex: 1, padding: 10 }),
     minWidth: 0,
     minHeight: 0,
-    padding: 10,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column'
