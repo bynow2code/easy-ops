@@ -1,3 +1,5 @@
+import type { WebPanelSite } from './webPanel'
+
 export interface Script {
   id: string
   name: string
@@ -46,6 +48,14 @@ export interface Settings {
   detailSplitRatio: number
   /** 侧栏目录折叠状态(分组 id 集合)。设备本地 UI 状态:不随导入/导出迁移 */
   collapsedGroupIds: string[]
+  /** 网页面板的站点列表;首启为预设站点,用户可增删改 */
+  webPanelSites: WebPanelSite[]
+  /** 当前选中的站点 id;不在列表里时由 resolveWebPanelSite 回落首项 */
+  webPanelSiteId: string
+  /** 网页面板是否展开。设备本地 UI 状态:导入配置后统一收起 */
+  webPanelOpen: boolean
+  /** 展开时网页面板占终端列高度的百分比 */
+  webPanelRatio: number
 }
 
 export const SCRIPT_NAME_MAX = 30

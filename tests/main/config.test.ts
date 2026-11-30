@@ -37,6 +37,7 @@ vi.mock('electron', () => {
 
 import * as electronMock from 'electron'
 import { registerConfigIpc } from '../../src/main/ipc/config'
+import { DEFAULT_SETTINGS } from '../../src/main/store/settings'
 
 const mock = electronMock as unknown as {
   __handlers: Map<string, (...args: any[]) => any>
@@ -44,6 +45,7 @@ const mock = electronMock as unknown as {
 }
 
 const SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
   theme: 'dark',
   shellId: null,
   customShells: [

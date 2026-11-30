@@ -14,8 +14,10 @@ import {
   type Script,
   type Settings
 } from '../../src/shared/types'
+import { DEFAULT_SETTINGS } from '../../src/main/store/settings'
 
 const SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
   theme: 'dark',
   shellId: 'zsh',
   customShells: [{ id: 'custom:/opt/zsh', name: 'zsh', path: '/opt/zsh' }],

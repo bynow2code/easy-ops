@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import * as os from 'node:os'
 import { resolveAppIcon } from './appIcon'
 import { registerIpc } from './ipc'
@@ -122,6 +122,19 @@ if (!gotLock) {
     .catch((err: unknown) => {
       console.error('[EasyOps] 主进程启动失败:', err)
     })
+
+  /**
+   * 网页面板(webview)里的 target=_blank / window.open 一律交给系统浏览器。
+   * 放任在应用内开新窗的话,用户会得到一堆没有地址栏、关不掉的窗口
+   * —— 网页里的「隐私政策」「帮助中心」这类链接尤其容易触发。
+   */
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() !== 'webview') return
+    contents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+  })
 
   app.on('before-quit', () => {
     void ptyManagerRef?.disposeAll()

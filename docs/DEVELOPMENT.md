@@ -41,12 +41,14 @@ src/
 │       ├── components/        # Sidebar / ContentPanel / ScriptEditor / ScriptFormModal
 │       │                      # GroupFormModal / SettingsModal / UpdatePanel / Splitter
 │       │                      # TerminalDock / TerminalView / TabCloseGuard / UnsavedDraftGuard
+│       │                      # WebPanel / WebPanelSiteModal（终端下沿的网页面板）
 │       ├── store/             # zustand：useAppStore（脚本/分组/表单）、useTerminalStore（终端会话）
 │       ├── settings/          # shellOverride：shell 下拉选项与失效值判定（纯函数）
 │       ├── editor/            # shellKeywords：命令补全词表
 │       ├── theme/             # 主题三态与 CSS 变量注入
+│       ├── types/             # webview.d.ts：Electron <webview> 的 JSX 声明
 │       └── utils/             # toUserMessage（剥 IPC 错误前缀）、multiSelect（多选范围）、treeDnd（拖拽落点）
-└── shared/        # 三进程共享的类型与校验（types.ts）
+└── shared/        # 三进程共享的类型与校验（types.ts、webPanel.ts）
 ```
 
 ### 关键约定
@@ -57,10 +59,11 @@ src/
 - **终端只保留「关闭」一个概念**：`\x03` + `pty.kill()`；中断脚本请用 `Ctrl+C`。
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
+- **网页面板用 `<webview>` + 逐站点 `persist:` 分区**：webview 是独立 webContents，不受 `X-Frame-Options` / CSP `frame-ancestors` 约束（换成 iframe 会被这些头直接挡死，这是选型的唯一理由）。安全闸门在 `window.ts` 的 `will-attach-webview`：剥掉 preload、禁 Node、强制 contextIsolation/sandbox，且只放行 http(s)。分区名由站点 id 拼成（`persist:easyops-web-<id>`）——**改 id 等于换一份登录态**，所以站点 id 只允许 `[a-z0-9-]` 且落盘后不要动。站点列表的清洗只有 `shared/webPanel.ts` 一处（读盘、写盘 patch、配置导入三路共用）。
 
 ## 测试
 
-vitest，**38 个测试文件、共 481 个用例**（renderer 244 + main 237；2026-10 实测全绿），分两套环境：
+vitest，**46 个测试文件、共 587 个用例**（2026-11 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部

@@ -7,6 +7,13 @@ import {
   validateScriptName
 } from '../../shared/types'
 import type { CustomShell, Group, Script, Settings } from '../../shared/types'
+import {
+  DEFAULT_WEB_PANEL_RATIO,
+  defaultWebPanelSites,
+  dropLegacyPresetSites,
+  normalizeWebPanelSites,
+  resolveWebPanelSite
+} from '../../shared/webPanel'
 
 export const EXIT_MARKER_TYPE = 'easyops-config'
 export const EXPORT_VERSION = 2
@@ -153,6 +160,13 @@ export function filterPortableSettings(
     shellId = null
   }
 
+  // 站点列表跟着配置走(换机器后不用重新加),但脏 URL 一律丢弃;
+  // 字段缺失 = 旧版本导出的文件,回落到预设;明确是空数组则尊重「来源机器把站点删光了」
+  const webPanelSites = Array.isArray(source.webPanelSites)
+    ? dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites))
+    : defaultWebPanelSites()
+  const webPanelSite = resolveWebPanelSite(webPanelSites, source.webPanelSiteId ?? '')
+
   return {
     settings: {
       theme: source.theme === 'light' || source.theme === 'dark' || source.theme === 'system' ? source.theme : 'system',
@@ -166,7 +180,12 @@ export function filterPortableSettings(
       detailSplitRatio: clampSplitRatio(source.detailSplitRatio, DEFAULT_DETAIL_SPLIT_RATIO),
       // 折叠状态是设备本地 UI 状态:不随配置迁移。导入后目录集合已整体替换,
       // 来源机器的折叠 id 在本机也基本失效,统一重置为全展开
-      collapsedGroupIds: []
+      collapsedGroupIds: [],
+      webPanelSites,
+      webPanelSiteId: webPanelSite?.id ?? '',
+      // 面板开合同样是设备本地 UI 状态:导入后收起,免得新机器一打开就被网页顶掉终端空间
+      webPanelOpen: false,
+      webPanelRatio: clampSplitRatio(source.webPanelRatio, DEFAULT_WEB_PANEL_RATIO)
     },
     warnings
   }

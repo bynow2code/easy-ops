@@ -18,8 +18,27 @@ export function createMainWindow(ptyManager?: PtyManager): BrowserWindow {
       preload: resolve(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      // 网页面板用 <webview> 承载:它是独立 webContents(不受 X-Frame-Options / CSP
+      // frame-ancestors 约束),比 iframe 能嵌的站点多得多。开启标签本身不授予任何能力,
+      // 权限由下面 will-attach-webview 的闸门逐项收紧
+      webviewTag: true
     }
+  })
+
+  /**
+   * webview 的安全闸门。
+   * 面板加载的是第三方页面,用户还能自定义 URL —— 绝不能让它碰到 Node:
+   * 即使渲染层被注入 <webview preload="...">,这里也会把 preload 剥掉。
+   * 只放行 http(s):file:// 能读本机任意文件,javascript:/data: 直接执行脚本。
+   */
+  win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    delete webPreferences.preload
+    webPreferences.nodeIntegration = false
+    webPreferences.nodeIntegrationInSubFrames = false
+    webPreferences.contextIsolation = true
+    webPreferences.sandbox = true
+    if (!/^https?:\/\//i.test(params.src ?? '')) event.preventDefault()
   })
 
   win.once('ready-to-show', () => win.show())

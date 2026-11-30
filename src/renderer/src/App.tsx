@@ -18,6 +18,7 @@ import { UnsavedDraftGuard } from './components/UnsavedDraftGuard'
 import { TabCloseGuard } from './components/TabCloseGuard'
 import { Splitter } from './components/Splitter'
 import { TerminalDock } from './components/TerminalDock'
+import { WebPanel } from './components/WebPanel'
 import { useAppStore } from './store/useAppStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
@@ -449,12 +450,24 @@ function Workspace(): JSX.Element {
           onReset={() => setMainRatio(DEFAULT_MAIN_SPLIT_RATIO)}
         />
 
-        {/* 右半:终端列表 */}
+        {/* 右半:上终端列表 / 下网页面板。
+            面板自带分割条与开合(收起到只剩头部),父容器只提供纵向排布与高度基准 */}
         <div
           className="app-panel"
-          style={{ flex: 1, minWidth: 0, minHeight: 0, padding: 10, overflow: 'hidden' }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            padding: 10,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column'
+          }}
         >
-          <TerminalDock />
+          <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+            <TerminalDock />
+          </div>
+          <WebPanel />
         </div>
       </div>
     </div>

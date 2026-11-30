@@ -5,6 +5,13 @@ import {
   type Settings,
   type ThemeMode
 } from '../../shared/types'
+import {
+  DEFAULT_WEB_PANEL_RATIO,
+  defaultWebPanelSites,
+  dropLegacyPresetSites,
+  normalizeWebPanelSites,
+  resolveWebPanelSite
+} from '../../shared/webPanel'
 import type { Persistence } from './persistence'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -14,7 +21,11 @@ export const DEFAULT_SETTINGS: Settings = {
   checkUpdateOnLaunch: true,
   mainSplitRatio: DEFAULT_MAIN_SPLIT_RATIO,
   detailSplitRatio: DEFAULT_DETAIL_SPLIT_RATIO,
-  collapsedGroupIds: []
+  collapsedGroupIds: [],
+  webPanelSites: defaultWebPanelSites(),
+  webPanelSiteId: 'deepseek',
+  webPanelOpen: false,
+  webPanelRatio: DEFAULT_WEB_PANEL_RATIO
 }
 
 const THEMES: ThemeMode[] = ['light', 'dark', 'system']
@@ -30,6 +41,35 @@ function sanitizeCollapsedIds(value: unknown): string[] {
   return [...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0))]
 }
 
+/** 数组型设置对外只给副本:调用方 push/splice 改不到内部 cache */
+function snapshot(settings: Settings): Settings {
+  return {
+    ...settings,
+    collapsedGroupIds: [...settings.collapsedGroupIds],
+    webPanelSites: settings.webPanelSites.map((site) => ({ ...site }))
+  }
+}
+
+/**
+ * 网页面板四个字段的清洗。
+ * 站点列表缺失(= 旧版本 settings.json 没有这个字段)才回落到预设;
+ * 明确存成空数组视为「用户把站点都删了」,要尊重,不能偷偷塞回预设。
+ */
+function sanitizeWebPanelFields(
+  source: Partial<Settings>
+): Pick<Settings, 'webPanelSites' | 'webPanelSiteId' | 'webPanelOpen' | 'webPanelRatio'> {
+  const sites = Array.isArray(source.webPanelSites)
+    ? dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites))
+    : defaultWebPanelSites()
+  return {
+    webPanelSites: sites,
+    // 选中项可能已被删:统一走 resolve 校正,避免界面拿到一个不存在的 id 却显示空态
+    webPanelSiteId: resolveWebPanelSite(sites, typeof source.webPanelSiteId === 'string' ? source.webPanelSiteId : '')?.id ?? '',
+    webPanelOpen: source.webPanelOpen === true,
+    webPanelRatio: clampSplitRatio(source.webPanelRatio, DEFAULT_WEB_PANEL_RATIO)
+  }
+}
+
 export interface SettingsStore {
   get: () => Settings
   update: (patch: Partial<Settings>) => Settings
@@ -41,13 +81,13 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
   let cache: Settings = {
     ...DEFAULT_SETTINGS,
     ...persisted,
-    collapsedGroupIds: sanitizeCollapsedIds(persisted.collapsedGroupIds)
+    collapsedGroupIds: sanitizeCollapsedIds(persisted.collapsedGroupIds),
+    ...sanitizeWebPanelFields(persisted)
   }
 
   return {
     get() {
-      // 数组是设置值里唯一的引用类型:返回时拷贝,防外部 push 直接改到内部状态
-      return { ...cache, collapsedGroupIds: [...cache.collapsedGroupIds] }
+      return snapshot(cache)
     },
 
     update(patch) {
@@ -81,9 +121,26 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
         next.collapsedGroupIds = sanitizeCollapsedIds(patch.collapsedGroupIds)
       }
 
+      if (patch.webPanelSites !== undefined) {
+        next.webPanelSites = normalizeWebPanelSites(patch.webPanelSites)
+      }
+      // 两条路都要校正选中项:换列表(被选中的站点可能刚被删)与直接指定 id(可能指向不存在的项)
+      if (patch.webPanelSites !== undefined || patch.webPanelSiteId !== undefined) {
+        const wanted = typeof patch.webPanelSiteId === 'string' ? patch.webPanelSiteId : next.webPanelSiteId
+        next.webPanelSiteId = next.webPanelSites.some((site) => site.id === wanted)
+          ? wanted
+          : (next.webPanelSites[0]?.id ?? '')
+      }
+      if (patch.webPanelOpen !== undefined) {
+        next.webPanelOpen = Boolean(patch.webPanelOpen)
+      }
+      if (patch.webPanelRatio !== undefined) {
+        next.webPanelRatio = clampSplitRatio(patch.webPanelRatio, DEFAULT_WEB_PANEL_RATIO)
+      }
+
       cache = next
       persistence.write(next)
-      return { ...next, collapsedGroupIds: [...next.collapsedGroupIds] }
+      return snapshot(next)
     }
   }
 }
