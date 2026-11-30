@@ -20,7 +20,6 @@ import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 import { fillAfterLoad } from '../utils/fillComposer'
-import { useTerminalStore } from '../store/useTerminalStore'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -93,14 +92,6 @@ export function WebPanel(): JSX.Element | null {
   const [everOpened, setEverOpened] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
-
-  /**
-   * 终端最大化时,终端区是 `position: fixed; inset: 0; z-index: 1000` 的全屏层,
-   * 会把这块面板整个盖住。此时把面板改成同一层里的浮层(贴视口底部、z-index 更高),
-   * 让用户最大化看输出时也能问 AI —— 而不是把最大化踢掉。
-   */
-  const maximizedRunId = useTerminalStore((s) => s.maximizedRunId)
-  const floating = maximizedRunId !== null
 
   const webviewRef = useRef<WebviewElement>(null)
   // 每次「问 AI」递增:上一轮还在等 dom-ready 时,新一轮要能立刻把它掐掉,
@@ -285,8 +276,7 @@ export function WebPanel(): JSX.Element | null {
 
   return (
     <>
-      {/* 浮层模式下没有可拖拽的分隔条:面板贴底,高度由 ratio 决定 */}
-      {open && !floating ? (
+      {open ? (
         <Splitter
           orientation="horizontal"
           label="调整终端与网页面板的高度"
@@ -300,37 +290,18 @@ export function WebPanel(): JSX.Element | null {
       <div
         ref={rootRef}
         data-testid="web-panel"
-        style={
-          floating
-            ? {
-                // 最大化时贴底浮层:与正常模式同一张卡片视觉(圆角 + 描边 + 投影),
-                // 左右下各留 10px,否则底部两个圆角会露出终端背景、像被切了一刀
-                position: 'fixed',
-                left: 10,
-                right: 10,
-                bottom: 10,
-                zIndex: 1001,
-                height: open ? `${ratio}vh` : HEADER_HEIGHT,
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: 0,
-                border: '1px solid var(--app-hairline-strong)',
-                borderRadius: 'var(--app-radius-lg)',
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.18)',
-                overflow: 'hidden',
-                background: 'var(--color-bg-container)'
-              }
-            : {
-                flex: open ? `0 0 ${ratio}%` : '0 0 auto',
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: 0,
-                border: '1px solid var(--app-hairline-strong)',
-                borderRadius: 'var(--app-radius-lg)',
-                overflow: 'hidden',
-                background: 'var(--color-bg-container)'
-              }
-        }
+        style={{
+          // 与终端卡片同属一个容器(最大化时容器整体铺满),因此始终是普通文档流:
+          // 最大化时不能再自己 fixed 做浮层,否则与终端变成两张叠着的卡片
+          flex: open ? `0 0 ${ratio}%` : '0 0 auto',
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: 0,
+          border: '1px solid var(--app-hairline-strong)',
+          borderRadius: 'var(--app-radius-lg)',
+          overflow: 'hidden',
+          background: 'var(--color-bg-container)'
+        }}
       >
         <div
           style={{

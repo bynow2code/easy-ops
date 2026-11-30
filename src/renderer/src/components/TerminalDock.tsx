@@ -230,22 +230,10 @@ export function TerminalDock(): JSX.Element {
 
   return (
     // 最大化与列表共用同一棵树(卡片始终在同一位置、同一 key,只换 style),
-    // 避免 React 按位置协调导致 TerminalView 卸载重挂、xterm 滚动缓冲丢失
-    <div
-      style={
-        isMaximized
-          ? {
-              position: 'fixed',
-              inset: 0,
-              zIndex: 1000,
-              background: 'var(--color-bg-base, #fff)',
-              display: 'flex',
-              flexDirection: 'column',
-              padding: 10
-            }
-          : { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }
-      }
-    >
+    // 避免 React 按位置协调导致 TerminalView 卸载重挂、xterm 滚动缓冲丢失。
+    // 全屏层已提到 App 的右列容器:这里只负责终端区自身,不再自己 fixed ——
+    // 否则会把同一个容器里的网页面板盖住
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div
         style={{
           display: 'flex',
@@ -320,7 +308,9 @@ export function TerminalDock(): JSX.Element {
                   // 外框用 hairlineStrong:卡片浮在 layoutBg 灰底上,hairline(6% 黑)几乎不可见,
                   // 终端区又是大片纯色内容,边界必须能看得出(内部表头分隔线保持 hairline 轻一档)
                   border: '1px solid var(--app-hairline-strong)',
-                  borderRadius: isMaximized ? 0 : 'var(--app-radius-lg)',
+                  // 最大化时保留圆角:卡片与下方网页面板是同一容器的上下两块,
+                  // 抹平圆角会让两块卡片看起来不像同一套
+                  borderRadius: 'var(--app-radius-lg)',
                   overflow: 'hidden',
                   background: 'var(--color-bg-container)'
                 }}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Button, Dropdown, Segmented, Space, Typography } from 'antd'
 import { CloseOutlined, FileTextOutlined, SettingOutlined } from '@ant-design/icons'
 import {
@@ -20,6 +20,7 @@ import { Splitter } from './components/Splitter'
 import { TerminalDock } from './components/TerminalDock'
 import { WebPanel } from './components/WebPanel'
 import { useAppStore } from './store/useAppStore'
+import { useTerminalStore } from './store/useTerminalStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
 
@@ -347,12 +348,37 @@ export function ScriptDetail(): JSX.Element {
   )
 }
 
+/**
+ * 右列(终端 + 网页面板)的布局样式。
+ *
+ * 最大化时铺满视口的是这一层容器,而不是 TerminalDock 自己 —— 这样终端与网页面板
+ * 始终在同一个框里,AI 条是内容框的底部一块,不会变成悬浮在终端之上的第二张卡片。
+ */
+export function terminalColumnStyle(maximized: boolean): CSSProperties {
+  return {
+    ...(maximized
+      ? { position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--color-bg-base, #fff)' }
+      : { flex: 1 }),
+    minWidth: 0,
+    minHeight: 0,
+    padding: 10,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column'
+  }
+}
+
 function Workspace(): JSX.Element {
   const rowRef = useRef<HTMLDivElement>(null)
   const leftRef = useRef<HTMLDivElement>(null)
   const [mainRatio, setMainRatio] = useState(DEFAULT_MAIN_SPLIT_RATIO)
   const [detailRatio, setDetailRatio] = useState(DEFAULT_DETAIL_SPLIT_RATIO)
   const [loaded, setLoaded] = useState(false)
+  // 终端最大化 = 整个右列铺满视口(终端 + 网页面板都在同一个框里)。
+  // 最大化层级放在容器而不是 TerminalDock 内部:否则终端自己 fixed 全屏会把
+  // 网页面板盖住,只能再做一个 z 1001 的浮层补丁 —— 那种"两张卡片叠着"的
+  // 视觉不美观。提到容器后两者是同一个框的上下两块,与平时布局同构。
+  const maximizedRunId = useTerminalStore((s) => s.maximizedRunId)
   // 已落盘的基线快照「main|detail」:与 Sidebar 折叠态的 lastWrittenRef 同款守卫,
   // 避免 loaded 翻 true 触发 effect 时把从未被用户动过的比例幂等回写一次盘
   const lastWrittenRef = useRef<string | null>(null)
@@ -454,15 +480,8 @@ function Workspace(): JSX.Element {
             面板自带分割条与开合(收起到只剩头部),父容器只提供纵向排布与高度基准 */}
         <div
           className="app-panel"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: 0,
-            padding: 10,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
+          data-testid="terminal-column"
+          style={terminalColumnStyle(maximizedRunId !== null)}
         >
           <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
             <TerminalDock />
