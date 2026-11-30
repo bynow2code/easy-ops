@@ -5,6 +5,7 @@ import { installJsdomShims } from './jsdomShims'
 import { WebPanel } from '../../src/renderer/src/components/WebPanel'
 import { WEB_PANEL_OPEN_EVENT } from '../../src/renderer/src/utils/appEvents'
 import { defaultWebPanelSites } from '../../src/shared/webPanel'
+import { useTerminalStore } from '../../src/renderer/src/store/useTerminalStore'
 import type { Settings } from '../../src/shared/types'
 
 interface ApiMock {
@@ -56,6 +57,8 @@ function webviewEl(): Element | null {
 beforeEach(() => {
   cleanup()
   installJsdomShims()
+  // 面板的定位取决于终端是否最大化,跨用例必须复位
+  useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
   // 降级路径会打 console.warn(预期内),静音以免测试输出被刷屏
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
@@ -155,6 +158,25 @@ describe('网页面板', () => {
     expect(await screen.findByText('还没有站点,添加一个网页就能在这里打开')).toBeTruthy()
     expect(screen.getByRole('button', { name: /添加站点/ })).toBeTruthy()
     expect(webviewEl()).toBeNull()
+  })
+
+  it('终端最大化时,面板改成贴底浮层(否则被全屏终端盖住)', async () => {
+    setupApi(makeSettings({ webPanelOpen: true }))
+    renderPanel()
+    await waitFor(() => expect(webviewEl()).not.toBeNull())
+
+    // 未最大化:普通布局,不参与 fixed 定位
+    expect(screen.getByTestId('web-panel').style.position).toBe('')
+
+    act(() => {
+      useTerminalStore.setState({ maximizedRunId: 'r1' })
+    })
+
+    const panel = screen.getByTestId('web-panel')
+    expect(panel.style.position).toBe('fixed')
+    expect(panel.style.bottom).toBe('0px')
+    // 必须高于终端最大化层的 1000,否则还是被盖
+    expect(panel.style.zIndex).toBe('1001')
   })
 
   it('事件带文本时,把注入脚本送进页面上下文(不依赖窗口焦点)', async () => {

@@ -616,7 +616,7 @@ describe('复制上下文问 AI', () => {
     expect(text).toContain('output-of-r9')
   })
 
-  it('最大化时点问 AI:先还原窗口,否则网页面板被全屏层盖住', async () => {
+  it('最大化时点问 AI:不退出最大化(面板改为贴底浮层)', async () => {
     const api = setupApi()
     useTerminalStore.setState({
       sessions: [session('r1', 'A')],
@@ -629,7 +629,8 @@ describe('复制上下文问 AI', () => {
     fireEvent.click(screen.getByLabelText('问 AI:A'))
 
     await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalled())
-    expect(useTerminalStore.getState().maximizedRunId).toBeNull()
+    // 关键:保持最大化,面板由 WebPanel 自己浮到底部
+    expect(useTerminalStore.getState().maximizedRunId).toBe('r1')
   })
 
   it('每张卡片都有独立的「问 AI」入口,取的是自己那一段输出', async () => {

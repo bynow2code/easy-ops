@@ -175,15 +175,10 @@ export function TerminalDock(): JSX.Element {
   /**
    * 把「脚本内容 + 终端最近输出」打包送进右侧网页面板。
    *
-   * 最大化时必须先还原:终端区在最大化状态下是 `position: fixed; inset: 0` 的全屏层,
-   * 会把底部的网页面板整个盖住 —— 不还原的话面板即使展开了也看不见,
-   * 用户只会觉得「点了没反应」。
+   * 最大化时**不退出最大化**:WebPanel 会读 `maximizedRunId`,把自己变成贴在视口
+   * 底部的浮层(z-index 在终端层之上),用户能一边看输出一边问 AI。
    */
   const handleAskAi = (runId: string): void => {
-    if (maximizedRunId !== null) {
-      terminalActions.setMaximized(maximizedRunId, false)
-    }
-
     const session = sessions.find((item) => item.runId === runId)
     const reader = readers.current.get(runId)
     const output = reader ? reader() : ''
