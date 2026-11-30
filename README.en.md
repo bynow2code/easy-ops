@@ -12,15 +12,19 @@ EasyOps puts them all in one window, organised in groups and searchable on deman
 
 ## Core Features
 
-- **Script management**: Multi-level groups with drag-and-drop sorting and cross-group moves; search by name; deleting a group cascades to its subgroups and scripts (with a confirmation).
-- **Context menus & multi-select**: Right-click any script or group row to duplicate, delete, rename or add a subgroup; Cmd/Ctrl-click or Shift-click to select multiple rows, then batch delete in one go.
-- **Real interactive terminal**: Built on node-pty + xterm.js — not an "output panel": scripts can read input and you can type commands right in. Select output and press `Ctrl+Shift+C` (`Cmd+C` on macOS) to copy; `Ctrl+C` stays reserved for interrupting scripts. Cards can be maximized; right-click a card header to close that terminal, close the others, or close all.
-- **Web panel**: A collapsible browser pane below the terminal, preset with DeepSeek and Doubao — or add any URL, internal tools included. Each site keeps its own login session, so switching never asks you to sign in again. Hit the AI icon in a terminal card's header (or right-click the card) to drop that card's script and recent output straight into the panel's composer, then press Enter to send.
-- **Per-script shell**: Give each script its own shell (zsh, bash, WSL, Git Bash, …) or follow the global default.
-- **Syntax-highlighted editor**: CodeMirror 6 with shell command completion; edit several scripts side by side in tabs, unsaved changes kept automatically.
-- **Import / Export**: One-click backup and restore of the whole configuration.
-- **Auto-update**: Check for and install new versions inside the app — no manual downloads.
-- **Themes & platforms**: Dark / Light / Follow system; macOS (Intel + Apple Silicon), Windows and Linux.
+**Organize**
+
+Nested groups, drag-and-drop ordering, search by name; edit several scripts in tabs with unsaved changes kept; give each script its own shell (zsh, bash, WSL, Git Bash).
+
+**Run**
+
+A real interactive terminal — scripts can read your input, and you can keep typing after they finish. Open several cards at once; any of them can be maximized.
+
+**Ask AI**
+
+A collapsible web pane under the terminal, preset with DeepSeek and Doubao — or add any URL, internal tools included. Hit the AI icon on a card to drop the script and recent output straight into the composer. Each site keeps its own login session.
+
+One-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
 
 ## Download
 
@@ -41,6 +45,7 @@ Get the installer for your platform from the [Releases](https://github.com/bynow
 1. **Create a script**: Click the ＋ at the top of the sidebar to create a group; hover the group row and click the ＋ at its end to add a script — a name is all it takes, write the content later.
 2. **Write the content**: Select the script and edit it in the detail pane at the bottom left; press `Cmd/Ctrl+S` to save.
 3. **Run it**: Hover the script row and click the ▶ at its end — a terminal card opens on the right with live output; the terminal stays open for more commands — press `Ctrl+C` to interrupt the script.
+4. **Tidy up**: Script and group rows both have context menus (duplicate / rename / delete / new subgroup); hold `Cmd/Ctrl` or `Shift` to select several rows and delete them at once. Select text in a terminal and press `Ctrl+Shift+C` (`Cmd+C` on macOS) to copy.
 
 ## FAQ
 
