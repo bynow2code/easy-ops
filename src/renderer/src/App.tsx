@@ -42,6 +42,7 @@ function TopBar({
 }): JSX.Element {
   const { mode, setMode } = useTheme()
   const [version, setVersion] = useState('')
+  const maximized = useTerminalStore((s) => s.maximizedRunId !== null)
 
   useEffect(() => {
     // 失败只有控制台留痕:版本徽标拿不到就隐藏,不阻塞界面
@@ -63,7 +64,7 @@ function TopBar({
 
   return (
     <div
-      className="app-topbar"
+      className={`app-topbar${maximized ? ' app-topbar-maximized' : ''}`}
       onDoubleClick={handleTopbarDoubleClick}
       // 只拦顶栏,不影响终端卡片与脚本行自己的右键菜单
       onContextMenu={blockTopbarContextMenu}

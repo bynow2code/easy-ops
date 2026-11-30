@@ -109,6 +109,13 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* 终端最大化时顶栏被右列整层盖住,但其 drag 区仍在原位会抢走
+   终端卡片头部的右键(被系统判成「右键标题栏」→ 弹 Windows 系统菜单)。
+   最大化期间顶栏不可见,关掉拖拽区无副作用 */
+.app-topbar.app-topbar-maximized {
+  -webkit-app-region: no-drag;
+}
+
 /* macOS 红绿灯:Windows/Linux 上替代原生窗口按钮;悬停整组时显示操作符号 */
 .app-traffic {
   display: flex;
