@@ -21,7 +21,6 @@ import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 import { fillAfterLoad } from '../utils/fillComposer'
-import { buildScrollUnlockScript } from '../utils/webPanelScroll'
 import { useTerminalStore } from '../store/useTerminalStore'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
@@ -246,28 +245,6 @@ export function WebPanel(): JSX.Element | null {
       el.removeEventListener('did-fail-load', onFail)
       el.removeEventListener('did-start-loading', onStart)
     }
-  }, [open, site?.id, site?.url])
-
-  /**
-   * 页面「看着有内容但滑不动」的自愈:站点把根元素锁成 overflow:hidden 时,
-   * 面板矮了就会把内容挤爆却滚不动(见 utils/webPanelScroll.ts)。
-   * 每次导航完成都跑一次 —— 脚本内部只在「确实被锁死且溢出」时才动手。
-   */
-  useEffect(() => {
-    const el = webviewRef.current
-    if (!el || !open || !site) return
-
-    const onReady = (): void => {
-      const runner = el.executeJavaScript
-      if (!runner) return
-      void runner.call(el, buildScrollUnlockScript()).catch((err) => {
-        // 页面拒绝执行(极端 CSP)时静默:这只是一种体验兜底,不该打扰用户
-        console.warn('[WebPanel] 滚动自愈脚本未执行:', err)
-      })
-    }
-
-    el.addEventListener('dom-ready', onReady)
-    return () => el.removeEventListener('dom-ready', onReady)
   }, [open, site?.id, site?.url])
 
   const applySites = (next: WebPanelSite[]): void => {
