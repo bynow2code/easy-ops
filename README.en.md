@@ -4,6 +4,10 @@
 
 > Keep every scattered shell script in one window — one click to run.
 
+## Screenshot
+
+![EasyOps main interface](./docs/assets/easy-ops-screenshot.png)
+
 ## The problem it solves
 
 The shell scripts you use day to day end up everywhere: inside some project folder, buried in shell history, scribbled in some note. After a while you can't recall where one lives or what arguments it takes, so running it again means piecing the command together from scratch.
