@@ -1,83 +1,83 @@
-# EasyOps shell 管理
+# EasyOps Shell Manager
 
-简体中文 | [English](./README.en.md)
+[简体中文](./README.md) | English
 
-> 把散落在各处的 shell 脚本收进一个窗口，点一下就跑。
+> Keep every scattered shell script in one window — one click to run.
 
-## 界面预览
+## Screenshot
 
-![EasyOps 主界面](./docs/assets/easy-ops-screenshot.png)
+![EasyOps main interface](./docs/assets/easy-ops-screenshot-en.png)
 
-## 它解决什么问题
+## The problem it solves
 
-平时用的 shell 脚本，有的躺在某个项目目录里，有的埋在终端历史里，有的写在笔记里。时间一长就记不住放在哪、参数是什么，想再跑一次得从头拼一遍。
+The shell scripts you use day to day end up everywhere: inside some project folder, buried in shell history, scribbled in some note. After a while you can't recall where one lives or what arguments it takes, so running it again means piecing the command together from scratch.
 
-EasyOps 把它们收进同一个窗口，按分组整理、随搜随用；想跑的时候点一下，脚本就在真正的交互式终端里跑起来。
+EasyOps puts them all in one window, organised in groups and searchable on demand — then runs one with a single click in a real interactive terminal.
 
-## 核心功能
+## Core Features
 
-**管脚本**
+**Organize**
 
-多级分组、拖拽排序、按名称搜索；多个脚本以页签并行编辑，未保存的改动自动留存；每个脚本可指定自己的 shell（zsh / bash / WSL / Git Bash）。
+Nested groups, drag-and-drop ordering, search by name; edit several scripts in tabs with unsaved changes kept; give each script its own shell (zsh, bash, WSL, Git Bash).
 
-**跑脚本**
+**Run**
 
-真正的交互式终端——脚本能读你的输入，跑完也能接着敲命令。多个终端卡片并行，任一张都能最大化。
+A real interactive terminal — scripts can read your input, and you can keep typing after they finish. Open several cards at once; any of them can be maximized.
 
-**问 AI**
+**Ask AI**
 
-终端下沿的可折叠网页区，预置 DeepSeek 与豆包，也能添加任意地址（内网工具页同样适用）；点卡片上的 AI 图标，脚本内容和最近输出会直接填进对话框。每个站点独立保存登录态，切换不用重登。
+A collapsible web pane under the terminal, preset with DeepSeek and Doubao — or add any URL, internal tools included. Hit the AI icon on a card to drop the script and recent output straight into the composer. Each site keeps its own login session.
 
-中英文界面（默认跟随系统语言，非中文环境显示英文） · 配置一键备份恢复 · 应用内自动更新 · 深浅色主题 · macOS / Windows / Linux
+English & Chinese UI (Auto by default: Chinese on Chinese systems, English elsewhere; switchable in Settings) · one-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
 
-## 下载
+## Download
 
-到 [Releases](https://github.com/bynow2code/easy-ops/releases/latest) 页面下载对应平台的安装包：
+Get the installer for your platform from the [Releases](https://github.com/bynow2code/easy-ops/releases/latest) page:
 
-| 平台 | 文件 |
-|------|------|
-| macOS | `.dmg`（按 CPU 选择 Intel 或 Apple Silicon） |
+| Platform | File |
+|----------|------|
+| macOS | `.dmg` (pick Intel or Apple Silicon) |
 | Windows | `EasyOps-Setup-<version>.exe` |
 | Linux | `.AppImage` / `.deb` / `.rpm` |
 
-> **应用未做代码签名**，首次打开需要手动放行：
-> - **macOS**：到「系统设置 → 隐私与安全性」点「仍要打开」（macOS 15 起右键「打开」已不再能放行）；或执行 `xattr -dr com.apple.quarantine /Applications/EasyOps.app`。放行一次后，后续自动更新不会再被拦截
-> - **Windows**：SmartScreen 提示中点「更多信息 → 仍要运行」
+> The app is **not code-signed** — allow it once on first launch:
+> - **macOS**: in System Settings → Privacy & Security, click **"Open Anyway"** (right-click → Open no longer works on macOS 15); or run `xattr -dr com.apple.quarantine /Applications/EasyOps.app`. Once allowed, auto-updates won't be blocked again.
+> - **Windows**: on the SmartScreen prompt, click "More info → Run anyway".
 
-## 快速上手
+## Quick Start
 
-1. **新建脚本**：点侧边栏顶部的 ＋ 新建分组；鼠标移到分组行上，点行尾的 ＋ 在该分组下新建脚本——名字先填，内容之后再写
-2. **写内容**：选中脚本，在左侧下方的详情区直接编辑，按 `Cmd/Ctrl+S` 保存
-3. **跑脚本**：鼠标移到脚本行上，点行尾的 ▶——右侧新增终端卡片并实时输出；跑完仍可继续敲命令，按 `Ctrl+C` 可中断脚本
-4. **整理**：脚本行和分组行都能右键（复制 / 重命名 / 删除 / 新建子分组）；按住 `Cmd/Ctrl` 或 `Shift` 可多选，一次删多条。终端里选中文字按 `Ctrl+Shift+C`（macOS `Cmd+C`）复制
+1. **Create a script**: Click the ＋ at the top of the sidebar to create a group; hover the group row and click the ＋ at its end to add a script — a name is all it takes, write the content later.
+2. **Write the content**: Select the script and edit it in the detail pane at the bottom left; press `Cmd/Ctrl+S` to save.
+3. **Run it**: Hover the script row and click the ▶ at its end — a terminal card opens on the right with live output; the terminal stays open for more commands — press `Ctrl+C` to interrupt the script.
+4. **Tidy up**: Script and group rows both have context menus (duplicate / rename / delete / new subgroup); hold `Cmd/Ctrl` or `Shift` to select several rows and delete them at once. Select text in a terminal and press `Ctrl+Shift+C` (`Cmd+C` on macOS) to copy.
 
-## 常见问题
+## FAQ
 
-**界面语言怎么切换？**
-默认是「自动」：中文系统显示中文，其他语言环境（含未设置语言）显示英文。在「设置 → 通用 → 界面语言」里选「中文」「English」或「自动」即可立即切换并保存。
+**How do I switch the interface language?**
+By default it is set to **Auto** — Chinese on Chinese system locales, English on non-Chinese or unset locales. Go to **Settings → General → Language** to pick **中文**, **English**, or **Auto** at any time; it applies immediately and is saved.
 
-**点了执行，终端迟迟没输出？**
-交互式 shell 启动时要加载你的 `~/.zshrc` / `~/.bashrc`；rc 里有 nvm、oh-my-zsh 之类的重物时，冷启动最慢约 7 秒，等一下就好。
+**I hit Run, but the terminal stays quiet for a while?**
+An interactive shell loads your `~/.zshrc` / `~/.bashrc` on startup; with heavy things like nvm or oh-my-zsh, a cold start can take up to ~7 seconds — just give it a moment.
 
-**没点保存就切走了，内容会丢吗？**
-不会。未保存改动按脚本自动留存（页签上有橙点标记）；关闭带未保存改动的页签会先确认「保存更改 / 不保存 / 取消」，退出应用前也会提醒。
+**Will I lose my edits if I switch away without saving?**
+No. Unsaved changes are kept per script (marked with an orange dot on the tab); closing a tab with unsaved changes first asks you to save, discard or cancel, and quitting the app reminds you too.
 
-**更新是怎么装的？**
-在「设置 → 更新」里下载完成后，点「重启并安装」才会安装：应用会先确认有没有未保存的脚本改动，然后退出、完成替换并自动重新打开（macOS 若装在不可写的位置或非 `/Applications` 目录，会打开下载页请你手动替换）。正常关窗退出不会静默安装更新。
+**How does updating work?**
+After downloading in **Settings → Update**, click **Restart and Install** to install: the app first checks for unsaved script edits, then quits, applies the update and reopens automatically (on macOS, if the app is not in `/Applications` or that folder is not writable, the download page opens for manual replacement). Closing the window normally never installs an update silently.
 
-**数据存在哪？想备份怎么办？**
-拷走整个数据目录即备份：
+**Where is my data? How do I back it up?**
+Copy the whole data folder and you have a backup:
 
-| 平台 | 路径 |
-|------|------|
+| Platform | Path |
+|----------|------|
 | macOS | `~/Library/Application Support/easyops/` |
 | Windows | `%APPDATA%\easyops\` |
 | Linux | `~/.config/easyops/` |
 
-## 开发
+## Development
 
-面向开发者的文档（架构、测试、打包发布等）见 [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)。
+Developer docs (architecture, testing, packaging & release) — currently available in Chinese — are in [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md).
 
-## 许可证
+## License
 
-[PolyForm Noncommercial License 1.0.0](./LICENSE)（仅限非商业用途）
+[PolyForm Noncommercial License 1.0.0](./LICENSE) (noncommercial use only)
