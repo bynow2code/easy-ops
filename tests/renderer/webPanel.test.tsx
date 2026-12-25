@@ -16,6 +16,7 @@ interface ApiMock {
 function makeSettings(over: Partial<Settings> = {}): Settings {
   return {
     theme: 'system',
+    language: 'auto',
     shellId: null,
     customShells: [],
     checkUpdateOnLaunch: true,

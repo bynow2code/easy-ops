@@ -46,6 +46,8 @@ export function resolveShiftAnchor(
   return flatOrder.includes(anchorId) ? anchorId : null
 }
 
+import type { ResolvedLocale } from '../../../shared/locale'
+
 export interface BatchDeletePlan {
   /** 仍然存在于当前列表里的目标(执行期快照,非渲染期快照) */
   targets: Array<{ id: string; name: string }>
@@ -67,10 +69,11 @@ export interface BatchDeletePlan {
  */
 export function buildBatchDeletePlan(
   scripts: ReadonlyArray<{ id: string; name: string }>,
-  requestedIds: readonly string[]
+  requestedIds: readonly string[],
+  locale: ResolvedLocale = 'zh'
 ): BatchDeletePlan | null {
   const requested = new Set(requestedIds)
   const targets = scripts.filter((s) => requested.has(s.id)).map((s) => ({ id: s.id, name: s.name }))
   if (targets.length === 0) return null
-  return { targets, content: `确定删除 ${targets.length} 个脚本?此操作不可撤销。` }
+  return { targets, content: locale === 'en' ? `Delete ${targets.length} ${targets.length === 1 ? 'script' : 'scripts'}? This action cannot be undone.` : `确定删除 ${targets.length} 个脚本?此操作不可撤销。` }
 }

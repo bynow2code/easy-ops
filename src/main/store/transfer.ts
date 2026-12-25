@@ -7,6 +7,8 @@ import {
   validateScriptName
 } from '../../shared/types'
 import type { CustomShell, Group, Script, Settings } from '../../shared/types'
+import { isLanguagePreference, type ResolvedLocale } from '../../shared/locale'
+import { mt, type MainMessageKey } from '../i18n'
 import {
   DEFAULT_WEB_PANEL_RATIO,
   defaultWebPanelSites,
@@ -46,68 +48,69 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function parseImport(raw: string): ParseResult {
+export function parseImport(raw: string, locale: ResolvedLocale = 'zh'): ParseResult {
+  const msg = (key: MainMessageKey, vars?: Record<string, string | number>): string => mt(key, locale, vars)
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
-    return { ok: false, reason: '不是合法的 JSON 文件' }
+    return { ok: false, reason: msg('transfer.badJson') }
   }
 
   // 旧版(v0.7.x)的两种落盘形态:裸脚本数组、带 easyops-scripts-config 标记的对象。
   // 迁移能力已移除,但这里必须认出来并给一句明确的话 —— 否则用户拿着旧文件只会看到
   // 「文件结构无法识别」,以为是文件坏了或自己导错了
   if (Array.isArray(parsed)) {
-    return { ok: false, reason: '这是旧版(v0.7.x)配置文件,本版本已不再支持导入旧版配置' }
+    return { ok: false, reason: msg('transfer.legacyVersion') }
   }
 
   if (!isPlainObject(parsed)) {
-    return { ok: false, reason: '文件结构无法识别' }
+    return { ok: false, reason: msg('transfer.badStructure') }
   }
 
   if (parsed.type === 'easyops-scripts-config') {
-    return { ok: false, reason: '这是旧版(v0.7.x)配置文件,本版本已不再支持导入旧版配置' }
+    return { ok: false, reason: msg('transfer.legacyVersion') }
   }
 
   if (parsed.type === EXIT_MARKER_TYPE) {
     const scripts = parsed.scripts
     const groups = parsed.groups
     if (!Array.isArray(scripts) || !Array.isArray(groups)) {
-      return { ok: false, reason: '配置文件缺少 scripts 或 groups' }
+      return { ok: false, reason: msg('transfer.missingArrays') }
     }
 
     const seenScriptIds = new Set<string>()
     for (const script of scripts) {
-      if (!isPlainObject(script)) return { ok: false, reason: '脚本记录结构无效' }
-      const nameCheck = validateScriptName(script.name)
-      if (!nameCheck.ok) return { ok: false, reason: `脚本名称无效:${nameCheck.message}` }
-      const contentCheck = validateScriptContent(script.content)
-      if (!contentCheck.ok) return { ok: false, reason: `脚本内容无效:${contentCheck.message}` }
+      if (!isPlainObject(script)) return { ok: false, reason: msg('transfer.badScriptRecord') }
+      const nameCheck = validateScriptName(script.name, locale)
+      if (!nameCheck.ok) return { ok: false, reason: msg('transfer.badScriptName', { message: nameCheck.message ?? '' }) }
+      const contentCheck = validateScriptContent(script.content, locale)
+      if (!contentCheck.ok) return { ok: false, reason: msg('transfer.badScriptContent', { message: contentCheck.message ?? '' }) }
       if (typeof script.id !== 'string' || script.id.length === 0) {
-        return { ok: false, reason: '脚本记录缺少 id' }
+        return { ok: false, reason: msg('transfer.missingScriptId') }
       }
       if (!Number.isFinite(script.order)) {
-        return { ok: false, reason: `脚本「${script.name}」缺少有效的 order` }
+        return { ok: false, reason: msg('transfer.badScriptOrder', { name: String(script.name) }) }
       }
       if (seenScriptIds.has(script.id)) {
-        return { ok: false, reason: `脚本 id 重复:${script.id}` }
+        return { ok: false, reason: msg('transfer.dupScriptId', { id: String(script.id) }) }
       }
       seenScriptIds.add(script.id)
     }
 
     const seenGroupIds = new Set<string>()
     for (const group of groups) {
-      if (!isPlainObject(group)) return { ok: false, reason: '分组记录结构无效' }
-      const nameCheck = validateGroupName(group.name)
-      if (!nameCheck.ok) return { ok: false, reason: `分组名称无效:${nameCheck.message}` }
+      if (!isPlainObject(group)) return { ok: false, reason: msg('transfer.badGroupRecord') }
+      const nameCheck = validateGroupName(group.name, locale)
+      if (!nameCheck.ok) return { ok: false, reason: msg('transfer.badGroupName', { message: nameCheck.message ?? '' }) }
       if (typeof group.id !== 'string' || group.id.length === 0) {
-        return { ok: false, reason: '分组记录缺少 id' }
+        return { ok: false, reason: msg('transfer.missingGroupId') }
       }
       if (!Number.isFinite(group.order)) {
-        return { ok: false, reason: `分组「${String(group.name)}」缺少有效的 order` }
+        return { ok: false, reason: msg('transfer.badGroupOrder', { name: String(group.name) }) }
       }
       if (seenGroupIds.has(group.id)) {
-        return { ok: false, reason: `分组 id 重复:${group.id}` }
+        return { ok: false, reason: msg('transfer.dupGroupId', { id: String(group.id) }) }
       }
       seenGroupIds.add(group.id)
     }
@@ -127,7 +130,7 @@ export function parseImport(raw: string): ParseResult {
     }
   }
 
-  return { ok: false, reason: '无法识别的文件类型标识' }
+  return { ok: false, reason: msg('transfer.badMarker') }
 }
 
 export interface PortableSettingsContext {
@@ -137,7 +140,8 @@ export interface PortableSettingsContext {
 
 export function filterPortableSettings(
   incoming: Settings,
-  ctx: PortableSettingsContext
+  ctx: PortableSettingsContext,
+  locale: ResolvedLocale = 'zh'
 ): { settings: Settings; warnings: string[] } {
   const warnings: string[] = []
 
@@ -147,7 +151,7 @@ export function filterPortableSettings(
     ? source.customShells.filter((shell) => {
         if (!shell || typeof shell.path !== 'string') return false
         if (!ctx.exists(shell.path)) {
-          warnings.push(`自定义 shell 路径在本机不存在,已忽略:${shell.path}`)
+          warnings.push(mt('transfer.missingShellPath', locale, { path: shell.path }))
           return false
         }
         return true
@@ -156,7 +160,7 @@ export function filterPortableSettings(
 
   let shellId: string | null = source.shellId ?? null
   if (shellId && !ctx.knownShellIds.includes(shellId)) {
-    warnings.push(`默认 shell 在本机不可用,已重置:${shellId}`)
+    warnings.push(mt('transfer.unavailableShellId', locale, { id: shellId }))
     shellId = null
   }
 
@@ -170,6 +174,7 @@ export function filterPortableSettings(
   return {
     settings: {
       theme: source.theme === 'light' || source.theme === 'dark' || source.theme === 'system' ? source.theme : 'system',
+      language: isLanguagePreference(source.language) ? source.language : 'auto',
       shellId,
       customShells,
       // 字段缺失(旧版本导出的配置没有它)回落到默认打开,与 DEFAULT_SETTINGS 对齐;

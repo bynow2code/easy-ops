@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { App, Button, Progress, Space, Typography } from 'antd'
 import { toUserMessage } from '../utils/toUserMessage'
+import { tNow, useT } from '../i18n'
 
 type UpdateState =
   | { kind: 'idle' }
@@ -25,7 +26,7 @@ function toUpdateState(raw: unknown): UpdateState | null {
     case 'downloaded':
       return { kind: 'downloaded', version: event.version ?? '' }
     case 'error':
-      return { kind: 'error', message: event.message ?? '未知错误' }
+      return { kind: 'error', message: event.message ?? tNow('update.unknownError') }
     default:
       return null
   }
@@ -33,6 +34,7 @@ function toUpdateState(raw: unknown): UpdateState | null {
 
 export function UpdatePanel(): JSX.Element {
   const { message } = App.useApp()
+  const t = useT()
   const [state, setState] = useState<UpdateState>({ kind: 'idle' })
 
   useEffect(() => {
@@ -87,23 +89,23 @@ export function UpdatePanel(): JSX.Element {
     <Space direction="vertical" size="small" style={{ width: '100%' }}>
       <Space>
         <Button size="small" onClick={() => void handleCheck()} loading={state.kind === 'checking'}>
-          检查更新
+          {t('update.check')}
         </Button>
 
         {state.kind === 'available' ? (
           <Button size="small" type="primary" onClick={() => void handleDownload()}>
-            下载 v{state.version}
+            {t('update.download', { version: state.version })}
           </Button>
         ) : null}
 
         {state.kind === 'downloaded' ? (
           <Button size="small" type="primary" onClick={() => void handleInstall()}>
-            重启并安装 v{state.version}
+            {t('update.restartInstall', { version: state.version })}
           </Button>
         ) : null}
       </Space>
 
-      {state.kind === 'latest' ? <Typography.Text type="secondary">当前已是最新版本</Typography.Text> : null}
+      {state.kind === 'latest' ? <Typography.Text type="secondary">{t('update.latest')}</Typography.Text> : null}
 
       {state.kind === 'downloading' ? <Progress percent={state.percent} size="small" /> : null}
 

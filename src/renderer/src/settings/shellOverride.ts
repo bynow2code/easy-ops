@@ -1,4 +1,5 @@
 import type { CustomShell, ShellInfo } from '../../../shared/types'
+import type { ResolvedLocale } from '../../../shared/locale'
 
 /** 「跟随全局」在下拉里的哨兵值(真实 shell id 不会以 __ 开头) */
 export const FOLLOW_GLOBAL = '__global__'
@@ -9,14 +10,14 @@ export interface ShellSelectOption {
 }
 
 /** 下拉项文案:同名不同路径的 shell 需要靠路径区分,自定义项标注来源 */
-export function shellOptionLabel(shell: ShellInfo): string {
-  return `${shell.name} · ${shell.source === 'custom' ? '自定义' : shell.path}`
+export function shellOptionLabel(shell: ShellInfo, locale: ResolvedLocale = 'zh'): string {
+  return `${shell.name} · ${shell.source === 'custom' ? (locale === 'en' ? 'Custom' : '自定义') : shell.path}`
 }
 
-export function buildShellOptions(shells: ShellInfo[]): ShellSelectOption[] {
+export function buildShellOptions(shells: ShellInfo[], locale: ResolvedLocale = 'zh'): ShellSelectOption[] {
   return [
-    { label: '跟随全局', value: FOLLOW_GLOBAL },
-    ...shells.map((shell) => ({ label: shellOptionLabel(shell), value: shell.id }))
+    { label: locale === 'en' ? 'Follow global default' : '跟随全局', value: FOLLOW_GLOBAL },
+    ...shells.map((shell) => ({ label: shellOptionLabel(shell, locale), value: shell.id }))
   ]
 }
 
@@ -24,14 +25,18 @@ export function buildShellOptions(shells: ShellInfo[]): ShellSelectOption[] {
  * 脚本级 shell 的下拉选项:未失效时就是常规选项,失效时补一项标注「已不可用」的占位,让旧值仍可读出来。
  * 入参取裸 shellId 而非 Script 实体,使新建脚本(尚无实体)也能复用同一套选项构造。
  */
-export function buildOverrideOptions(shells: ShellInfo[], shellId: string | null): ShellSelectOption[] {
-  const options = buildShellOptions(shells)
+export function buildOverrideOptions(
+  shells: ShellInfo[],
+  shellId: string | null,
+  locale: ResolvedLocale = 'zh'
+): ShellSelectOption[] {
+  const options = buildShellOptions(shells, locale)
   const { value, stale } = resolveScriptOverride(
     shellId,
     shells.map((s) => s.id)
   )
   if (!stale) return options
-  return [...options, { label: `${value}(已不可用)`, value }]
+  return [...options, { label: locale === 'en' ? `${value} (unavailable)` : `${value}(已不可用)`, value }]
 }
 
 export function toSelectValue(shellId: string | null): string {

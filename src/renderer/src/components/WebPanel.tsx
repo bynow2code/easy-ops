@@ -22,6 +22,7 @@ import { WebPanelSiteModal } from './WebPanelSiteModal'
 import { SETTINGS_CHANGED_EVENT, WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 import { fillAfterLoad } from '../utils/fillComposer'
 import { useTerminalStore } from '../store/useTerminalStore'
+import { useT } from '../i18n'
 
 /** 头部条高度:折叠态就是这一条,数值同时决定"收起到多高" */
 const HEADER_HEIGHT = 38
@@ -101,6 +102,7 @@ const ALLOW_POPUPS = { allowpopups: 'true' } as unknown as { allowpopups?: boole
  */
 export function WebPanel(): JSX.Element | null {
   const { message } = App.useApp()
+  const t = useT()
   const [loaded, setLoaded] = useState(false)
   const [sites, setSites] = useState<WebPanelSite[]>([])
   const [siteId, setSiteId] = useState('')
@@ -184,7 +186,7 @@ export function WebPanel(): JSX.Element | null {
             // 失败不额外提示,也不覆盖「已复制」那条:用户手里已经有内容了
             if (!ok) return
             message.success({
-              content: '已填入对话框,检查后按 Enter 发送',
+              content: t('webpanel.filledToast'),
               key: 'ask-ai',
               duration: 2.4
             })
@@ -197,7 +199,7 @@ export function WebPanel(): JSX.Element | null {
 
     window.addEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
     return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
-  }, [message])
+  }, [message, t])
 
   // 进入最大化的那一刻收起面板。必须等设置读完(loaded)再判,否则会被
   // settings.get() 里的 setOpen(settings.webPanelOpen) 覆盖回去。
@@ -313,14 +315,14 @@ export function WebPanel(): JSX.Element | null {
   const siteMenuItems: MenuProps['items'] = [
     ...sites.map((item) => ({ key: item.id, label: item.name })),
     ...(sites.length > 0 ? [{ type: 'divider' as const }] : []),
-    { key: 'manage', label: '管理站点…' }
+    { key: 'manage', label: t('webpanel.manageSites') }
   ]
 
   const moreMenuItems: MenuProps['items'] = [
-    { key: 'reload', label: '刷新页面', disabled: !site },
-    { key: 'external', label: '在浏览器中打开', disabled: !site },
+    { key: 'reload', label: t('webpanel.reloadPage'), disabled: !site },
+    { key: 'external', label: t('webpanel.openExternal'), disabled: !site },
     { type: 'divider' },
-    { key: 'manage', label: '管理站点…' }
+    { key: 'manage', label: t('webpanel.manageSites') }
   ]
 
   // 加载完成前不渲染:否则会先画出"没有站点"的空态,再跳到真实站点,肉眼可见地闪一下
@@ -331,7 +333,7 @@ export function WebPanel(): JSX.Element | null {
       {open ? (
         <Splitter
           orientation="horizontal"
-          label="调整终端与网页面板的高度"
+          label={t('webpanel.splitterLabel')}
           onDrag={handleDrag}
           // Splitter 的 ArrowUp 传 -2(朝起点方向),而面板在下方:面板要跟着变大,故取反。
           // 换算成像素再夹,与鼠标拖动共用同一个下限
@@ -393,7 +395,7 @@ export function WebPanel(): JSX.Element | null {
                   verticalAlign: 'bottom'
                 }}
               >
-                {site?.name ?? '选择站点'}
+                {site?.name ?? t('webpanel.selectSite')}
               </span>
               <CaretDownOutlined style={{ fontSize: 10, marginLeft: 4 }} />
             </Button>
@@ -402,13 +404,13 @@ export function WebPanel(): JSX.Element | null {
           <span style={{ flex: 1 }} />
 
           <Dropdown trigger={['click']} menu={{ items: moreMenuItems, onClick: handleMoreMenuClick }}>
-            <Button type="text" size="small" aria-label="网页面板更多操作" icon={<MoreOutlined />} />
+            <Button type="text" size="small" aria-label={t('webpanel.moreAria')} icon={<MoreOutlined />} />
           </Dropdown>
           <Button
             type="text"
             size="small"
-            aria-label={open ? '收起网页面板' : '展开网页面板'}
-            title={open ? '收起网页面板' : '展开网页面板'}
+            aria-label={open ? t('webpanel.collapseAria') : t('webpanel.expandAria')}
+            title={open ? t('webpanel.collapseAria') : t('webpanel.expandAria')}
             icon={open ? <CaretDownOutlined /> : <CaretUpOutlined />}
             onClick={() => setOpen((prev) => !prev)}
           />
@@ -458,10 +460,10 @@ export function WebPanel(): JSX.Element | null {
                 }}
               >
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  页面加载失败,可能是网络或站点不可达
+                  {t('webpanel.loadFailed')}
                 </Typography.Text>
                 <Button size="small" onClick={reload}>
-                  重试
+                  {t('common.retry')}
                 </Button>
               </div>
             ) : null}
@@ -480,10 +482,10 @@ export function WebPanel(): JSX.Element | null {
           >
             <GlobalOutlined style={{ fontSize: 24, opacity: 0.35 }} />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              还没有站点,添加一个网页就能在这里打开
+              {t('webpanel.empty')}
             </Typography.Text>
             <Button size="small" onClick={() => setSiteModalOpen(true)}>
-              添加站点
+              {t('webpanel.addSite')}
             </Button>
           </div>
         ) : null}

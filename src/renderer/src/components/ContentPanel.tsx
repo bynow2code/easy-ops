@@ -5,6 +5,7 @@ import type { Script } from '../../../shared/types'
 import { useAppStore } from '../store/useAppStore'
 import { ScriptEditor } from './ScriptEditor'
 import { toUserMessage } from '../utils/toUserMessage'
+import { useT } from '../i18n'
 
 /**
  * 内容面板:选中脚本的内容在这里**真正编辑**并显式保存(Cmd/Ctrl+S)。
@@ -15,6 +16,7 @@ import { toUserMessage } from '../utils/toUserMessage'
  */
 export function ContentPanel({ script }: { script: Script }): JSX.Element {
   const { message } = App.useApp()
+  const t = useT()
   const draft = useAppStore((s) => s.contentDrafts[script.id])
   const setContentDraft = useAppStore((s) => s.setContentDraft)
   const saveScriptContent = useAppStore((s) => s.saveScriptContent)
@@ -31,11 +33,11 @@ export function ContentPanel({ script }: { script: Script }): JSX.Element {
       // 保存语义收口在 store 的 saveScriptContent:IPC 往返期间继续输入的内容
       // 作为未保存增量保留(页签关闭确认弹窗的「保存更改」走同一个入口)
       await saveScriptContent(script.id)
-      message.success('已保存')
+      message.success(t('content.saved'))
     } catch (err) {
       message.error(toUserMessage(err))
     }
-  }, [dirty, script.id, saveScriptContent, message])
+  }, [dirty, script.id, saveScriptContent, message, t])
 
   // 新建脚本后让光标直接进编辑器,接着写内容。
   // 不能只 focus 一次:创建走的是弹窗,弹窗关闭时它内部获得焦点的输入框被移除,

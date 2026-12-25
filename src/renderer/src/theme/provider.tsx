@@ -1,8 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+import enUS from 'antd/locale/en_US'
 import type { ThemeMode } from '../../../shared/types'
 import { resolveTheme, useSystemPrefersDark } from './useResolvedTheme'
 import { buildAntdTheme, buildAppTokens, toCssVariables, type ResolvedTheme } from './tokens'
+import { useI18nStore } from '../i18n'
 
 interface ThemeContextValue {
   mode: ThemeMode
@@ -67,6 +70,7 @@ export function ThemeProvider({
   children: ReactNode
 }): JSX.Element {
   const systemPrefersDark = useSystemPrefersDark()
+  const locale = useI18nStore((s) => s.locale)
   const resolved = resolveTheme(mode, systemPrefersDark)
 
   const value = useMemo<ThemeContextValue>(
@@ -78,7 +82,7 @@ export function ThemeProvider({
 
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider theme={themeConfig}>
+      <ConfigProvider theme={themeConfig} locale={locale === 'zh' ? zhCN : enUS}>
         <AntdApp>{children}</AntdApp>
         <ThemeVariables resolved={resolved} />
       </ConfigProvider>

@@ -3,6 +3,7 @@ import type { PtyManager } from '../pty/manager'
 import { createShellResolver } from '../pty/shellResolver'
 import type { ShellInfo } from '../../shared/types'
 import type { SettingsStore } from '../store/settings'
+import { resolveAppLocale } from '../systemLocale'
 
 export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, detect: () => Promise<ShellInfo[]>): void {
   // 执行脚本时的系统 shell 探测结果短缓存:避免每点一次 ▶ 就拉起一批 --version / wsl.exe 子进程。
@@ -21,7 +22,8 @@ export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, det
   const resolveShell = createShellResolver({
     detect: detectForRun,
     getCustomShells: () => settings.get().customShells,
-    getPreferredShellId: () => settings.get().shellId
+    getPreferredShellId: () => settings.get().shellId,
+    getLocale: () => resolveAppLocale(settings.get().language)
   })
 
   ipcMain.handle(

@@ -3,9 +3,12 @@ import { App, Form, Input, Modal } from 'antd'
 import { GROUP_NAME_MAX, validateGroupName } from '../../../shared/types'
 import { useAppStore } from '../store/useAppStore'
 import { toUserMessage } from '../utils/toUserMessage'
+import { useI18nStore, useT } from '../i18n'
 
 export function GroupFormModal(): JSX.Element | null {
   const { message } = App.useApp()
+  const t = useT()
+  const locale = useI18nStore((s) => s.locale)
   const form = useAppStore((s) => s.form)
   const closeForm = useAppStore((s) => s.closeForm)
   const reload = useAppStore((s) => s.reload)
@@ -28,7 +31,7 @@ export function GroupFormModal(): JSX.Element | null {
 
   const handleOk = async (): Promise<void> => {
     if (submittingRef.current) return
-    const check = validateGroupName(name)
+    const check = validateGroupName(name, locale)
     if (!check.ok) {
       message.error(check.message)
       return
@@ -55,26 +58,26 @@ export function GroupFormModal(): JSX.Element | null {
       open={open}
       centered
       // 从「新建子分组」菜单进来(parentId 非空)时标题体现层级
-      title={isCreate ? (form.type === 'group-create' && form.parentId ? '新建子分组' : '新建分组') : '编辑分组'}
+      title={isCreate ? (form.type === 'group-create' && form.parentId ? t('group.newSubgroup') : t('group.newGroup')) : t('group.editTitle')}
       onOk={handleOk}
       onCancel={closeForm}
       confirmLoading={submitting}
-      okText="保存"
-      cancelText="取消"
+      okText={t('common.save')}
+      cancelText={t('common.cancel')}
       destroyOnHidden
     >
       <Form layout="vertical">
         <Form.Item
-          label="分组名称"
+          label={t('group.nameLabel')}
           required
-          help={`最长 ${GROUP_NAME_MAX} 个字符,当前 ${Array.from(name).length} 个`}
-          validateStatus={name.length > 0 && !validateGroupName(name).ok ? 'error' : undefined}
+          help={t('form.nameLengthHelp', { max: GROUP_NAME_MAX, count: Array.from(name).length })}
+          validateStatus={name.length > 0 && !validateGroupName(name, locale).ok ? 'error' : undefined}
         >
           <Input
             value={name}
             autoFocus
             maxLength={GROUP_NAME_MAX * 2}
-            placeholder="例如:后端服务"
+            placeholder={t('group.namePlaceholder')}
             onChange={(e) => setName(e.target.value)}
             onPressEnter={handleOk}
           />

@@ -16,6 +16,7 @@ import { TerminalView } from './TerminalView'
 import { toUserMessage } from '../utils/toUserMessage'
 import { buildAiPrompt } from '../utils/aiContext'
 import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
+import { useI18nStore, useT, type TFunction } from '../i18n'
 
 /** 卡片固定高度,终端多了整体纵向滚动 */
 const CARD_HEIGHT = 340
@@ -34,20 +35,20 @@ const BACK_TO_TOP_THRESHOLD = 200
  * 最大化时只留对当前这张卡片有意义的两项 —— 关其他/全部属于多卡片视图的操作,
  * 得先还原退出最大化再做(工具条在最大化时也是整条隐藏的),菜单里留着只会误导。
  */
-const terminalMenuItems = (maximized: boolean, canCloseOthers: boolean): MenuProps['items'] =>
+const terminalMenuItems = (maximized: boolean, canCloseOthers: boolean, t: TFunction): MenuProps['items'] =>
   maximized
     ? [
-        { key: 'ask-ai', label: '复制上下文问 AI' },
+        { key: 'ask-ai', label: t('terminal.askAiMenu') },
         { type: 'divider' },
-        { key: 'close-self', label: '关闭此终端' }
+        { key: 'close-self', label: t('terminal.closeSelf') }
       ]
     : [
-        { key: 'ask-ai', label: '复制上下文问 AI' },
+        { key: 'ask-ai', label: t('terminal.askAiMenu') },
         { type: 'divider' },
-        { key: 'close-self', label: '关闭此终端' },
-        { key: 'close-others', label: '关闭其他终端', disabled: !canCloseOthers },
+        { key: 'close-self', label: t('terminal.closeSelf') },
+        { key: 'close-others', label: t('terminal.closeOthers'), disabled: !canCloseOthers },
         { type: 'divider' },
-        { key: 'close-all', label: '关闭全部', danger: true }
+        { key: 'close-all', label: t('common.closeAll'), danger: true }
       ]
 
 export function TerminalDock(): JSX.Element {
@@ -55,6 +56,8 @@ export function TerminalDock(): JSX.Element {
   const activeRunId = useTerminalStore((s) => s.activeRunId)
   const maximizedRunId = useTerminalStore((s) => s.maximizedRunId)
   const { message } = App.useApp()
+  const t = useT()
+  const locale = useI18nStore((s) => s.locale)
 
   const writers = useRef(new Map<string, (chunk: string) => void>())
   const buffers = useRef(new Map<string, string[]>())
@@ -180,7 +183,7 @@ export function TerminalDock(): JSX.Element {
     const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
     if (rejected) {
       const remaining = others.length - closed.length
-      message.error(`${toUserMessage(rejected.reason)}（还有 ${remaining} 个终端未关闭）`)
+      message.error(t('terminal.closeOthersPartial', { message: toUserMessage(rejected.reason), count: remaining }))
     }
   }
 
@@ -206,7 +209,7 @@ export function TerminalDock(): JSX.Element {
         : script?.content,
       terminalTitle: session?.title,
       output
-    })
+    }, locale)
 
     window.api.clipboard.writeText(prompt)
     // 文本随事件一起过去:面板展开后能自动填进输入框(填不进去就用这份剪贴板)
@@ -214,7 +217,7 @@ export function TerminalDock(): JSX.Element {
       new CustomEvent<WebPanelOpenDetail>(WEB_PANEL_OPEN_EVENT, { detail: { text: prompt } })
     )
     message.success({
-      content: '已复制终端上下文',
+      content: t('terminal.copiedContext'),
       // 与 WebPanel 的填入成功提示共用 key:填进去了就地换成「已填入」,不叠两条
       key: 'ask-ai',
       duration: 1.2
@@ -235,7 +238,7 @@ export function TerminalDock(): JSX.Element {
       >
         <CodeOutlined style={{ fontSize: 26, opacity: 0.35 }} />
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          还没有运行中的终端,在左上角的脚本上点「执行」
+          {t('terminal.empty')}
         </Typography.Text>
       </div>
     )
@@ -264,11 +267,11 @@ export function TerminalDock(): JSX.Element {
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {sessions.length} 个终端
+              {t('terminal.count', { count: sessions.length })}
             </Typography.Text>
           </span>
           <Button type="text" size="small" danger onClick={() => void handleCloseAll()}>
-            关闭全部
+            {t('common.closeAll')}
           </Button>
         </div>
       ) : null}
@@ -344,7 +347,7 @@ export function TerminalDock(): JSX.Element {
                     setOpenMenuId((prev) => (open ? s.runId : prev === s.runId ? null : prev))
                   }
                   menu={{
-                    items: terminalMenuItems(isMaximized, sessions.length > 1),
+                    items: terminalMenuItems(isMaximized, sessions.length > 1, t),
                     // 浮层挂在 body 上;阻止冒泡,避免将来给头部加点击行为时被误触
                     onClick: ({ key, domEvent }) => {
                       domEvent.stopPropagation()
@@ -376,14 +379,14 @@ export function TerminalDock(): JSX.Element {
                       {s.title}
                     </Typography.Text>
                     {s.exited ? (
-                      <Tag style={{ marginInlineEnd: 0 }}>退出 {s.exitCode ?? 0}</Tag>
+                      <Tag style={{ marginInlineEnd: 0 }}>{t('terminal.exitTag', { code: s.exitCode ?? 0 })}</Tag>
                     ) : (
                       // 运行中 = 苹果绿静点(替代 antd processing 蓝色脉冲灯,和整体风格解绑)
                       <Badge color="#34C759" />
                     )}
                     {/* 单终端级别的入口:每张卡片只对自己那段输出负责,不依赖「谁是激活终端」 */}
                     <Tooltip
-                      title="让 AI 看看这段输出"
+                      title={t('terminal.askAiTip')}
                       open={tipRunId === aiTipKey}
                       onOpenChange={(open) =>
                         setTipRunId((prev) => (open ? aiTipKey : prev === aiTipKey ? null : prev))
@@ -392,7 +395,7 @@ export function TerminalDock(): JSX.Element {
                       <Button
                         type="text"
                         size="small"
-                        aria-label={`问 AI:${s.title}`}
+                        aria-label={t('terminal.askAiAria', { title: s.title })}
                         icon={<RobotOutlined />}
                         onClick={() => {
                           setTipRunId(null)
@@ -404,7 +407,7 @@ export function TerminalDock(): JSX.Element {
                         不动时,点完按钮提示会一直挂在按钮上方(用户反馈的现象)。这里点击即收起;
                         mouseleave 仍走 antd 的 onOpenChange 正常关闭,两者不冲突 */}
                     <Tooltip
-                      title={cardMaximized ? '还原' : '最大化'}
+                      title={cardMaximized ? t('terminal.restore') : t('terminal.maximize')}
                       open={tipRunId === maxTipKey}
                       onOpenChange={(open) =>
                         setTipRunId((prev) => (open ? maxTipKey : prev === maxTipKey ? null : prev))
@@ -420,7 +423,7 @@ export function TerminalDock(): JSX.Element {
                         }}
                       />
                     </Tooltip>
-                    <Tooltip title="关闭此终端">
+                    <Tooltip title={t('terminal.closeSelf')}>
                       <Button
                         type="text"
                         size="small"
@@ -447,11 +450,11 @@ export function TerminalDock(): JSX.Element {
           })}
         </div>
         {showBackTop && (
-          <Tooltip title="回到顶部" open={tipOpen} onOpenChange={setTipOpen}>
+          <Tooltip title={t('terminal.backTop')} open={tipOpen} onOpenChange={setTipOpen}>
             <button
               type="button"
               className="app-backtop"
-              aria-label="回到顶部"
+              aria-label={t('terminal.backTop')}
               onClick={() => {
                 setTipOpen(false)
                 listRef.current?.scrollTo({ top: 0, behavior: 'smooth' })

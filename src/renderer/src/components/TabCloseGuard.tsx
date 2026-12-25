@@ -3,6 +3,7 @@ import { App as AntdApp, Button, Checkbox, Modal, Space, Tooltip, Typography } f
 import { InfoCircleOutlined } from '@ant-design/icons'
 import { useAppStore } from '../store/useAppStore'
 import { toUserMessage } from '../utils/toUserMessage'
+import { useT } from '../i18n'
 
 /**
  * 页签关闭守卫:关闭带未保存草稿的页签时,弹 VS Code 风格的确认框。
@@ -16,6 +17,7 @@ import { toUserMessage } from '../utils/toUserMessage'
  */
 export function TabCloseGuard(): JSX.Element {
   const { message } = AntdApp.useApp()
+  const t = useT()
   const tabCloseRequest = useAppStore((s) => s.tabCloseRequest)
   const scripts = useAppStore((s) => s.scripts)
 
@@ -125,34 +127,34 @@ export function TabCloseGuard(): JSX.Element {
       // 遮罩点击不关:X/Esc 走 Cancel,弹窗误关不能丢用户内容
       maskClosable={false}
       onCancel={() => void handleDecision('cancel')}
-      title={<span style={{ fontSize: 14, fontWeight: 600 }}>保存更改？</span>}
+      title={<span style={{ fontSize: 14, fontWeight: 600 }}>{t('tabGuard.title')}</span>}
       footer={
         // VS Code 同款布局:「不保存」靠左,「取消」/「保存更改」靠右,主按钮是保存
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Button disabled={saving} onClick={() => void handleDecision('discard')}>
-            不保存
+            {t('tabGuard.dontSave')}
           </Button>
           <Space>
             <Button disabled={saving} onClick={() => void handleDecision('cancel')}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button type="primary" loading={saving} onClick={() => void handleDecision('save')}>
-              保存更改
+              {t('tabGuard.saveChanges')}
             </Button>
           </Space>
         </div>
       }
     >
       <Typography.Paragraph style={{ fontSize: 13, marginBottom: 12 }}>
-        <Typography.Text strong>{confirmScript?.name ?? '此脚本'}</Typography.Text>{' '}
-        有未保存的更改，保存这些更改以免丢失。
+        <Typography.Text strong>{confirmScript?.name ?? t('tabGuard.thisScript')}</Typography.Text>{' '}
+        {t('tabGuard.bodyAfter')}
       </Typography.Paragraph>
       <Checkbox checked={checkbox} onChange={(e) => setCheckbox(e.target.checked)}>
         <Typography.Text style={{ fontSize: 13 }}>
-          关闭页签时始终丢弃未保存的更改
+          {t('tabGuard.alwaysDiscard')}
         </Typography.Text>
         {/* 说明图标走 antd 的 secondary 色:不引 --color-* 变量(部分变量从未被注入,别传播这个坑) */}
-        <Tooltip title="关闭页签时不再询问，直接丢弃未保存的更改。仅本次运行内生效。">
+        <Tooltip title={t('tabGuard.alwaysDiscardTip')}>
           <Typography.Text type="secondary" style={{ marginLeft: 6 }}>
             <InfoCircleOutlined />
           </Typography.Text>

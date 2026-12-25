@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { App as AntdApp, Button, Modal, Space, Typography } from 'antd'
 import { useAppStore } from '../store/useAppStore'
 import { toUserMessage } from '../utils/toUserMessage'
+import { useT } from '../i18n'
 
 /** 取草稿存在且不等于已存内容的脚本(与页签橙点、TabCloseGuard 同口径) */
 function dirtyDrafts(): { id: string; value: string }[] {
@@ -23,6 +24,7 @@ function dirtyDrafts(): { id: string; value: string }[] {
  */
 export function UnsavedDraftGuard(): JSX.Element {
   const { message } = AntdApp.useApp()
+  const t = useT()
   const contentDrafts = useAppStore((s) => s.contentDrafts)
   const scripts = useAppStore((s) => s.scripts)
   const [open, setOpen] = useState(false)
@@ -74,7 +76,7 @@ export function UnsavedDraftGuard(): JSX.Element {
     } catch (err) {
       allowUnloadRef.current = false
       // 弹窗与草稿都保留,用户可重试保存、改选放弃或直接取消退出
-      message.error(`${save ? '保存失败' : '操作失败'}:${toUserMessage(err)}`)
+      message.error(`${save ? t('draftGuard.saveFailed') : t('draftGuard.actionFailed')}:${toUserMessage(err)}`)
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -93,7 +95,7 @@ export function UnsavedDraftGuard(): JSX.Element {
       open={open}
       width={440}
       centered
-      title="有未保存的内容"
+      title={t('draftGuard.title')}
       // Esc / X 走 onCancel = 取消本次退出;点遮罩不关,避免误触
       maskClosable={false}
       closable={!saving}
@@ -101,21 +103,21 @@ export function UnsavedDraftGuard(): JSX.Element {
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Button danger disabled={saving} onClick={() => void doQuit(false)}>
-            放弃并退出
+            {t('draftGuard.discardQuit')}
           </Button>
           <Space>
             <Button disabled={saving} onClick={cancelQuit}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button type="primary" loading={saving} onClick={() => void doQuit(true)}>
-              保存并退出
+              {t('draftGuard.saveQuit')}
             </Button>
           </Space>
         </div>
       }
     >
       <Typography.Paragraph style={{ fontSize: 13, marginBottom: 0 }}>
-        {count} 个脚本的改动还没保存，退出前要保存吗？「放弃并退出」会直接丢弃未保存内容。
+        {t('draftGuard.body', { count })}
       </Typography.Paragraph>
     </Modal>
   )

@@ -10,6 +10,8 @@ import { spawnNodePty } from './pty/nodePtyAdapter'
 import { cleanupStaleTempScripts, cleanupTempScript, writeTempScript } from './pty/runner'
 import { createNodeShellProbe, detectShells } from './pty/shell'
 import { createElectronStore } from './store/persistence'
+import { resolveAppLocale } from './systemLocale'
+import { mt } from './i18n'
 import { createScriptsStore, type ScriptsData } from './store/scripts'
 import { createSettingsStore, DEFAULT_SETTINGS } from './store/settings'
 import { createMainWindow } from './window'
@@ -19,6 +21,7 @@ const REPO_URL = 'https://github.com/bynow2code/easy-ops'
 
 let mainWindow: BrowserWindow | null = null
 let ptyManagerRef: ReturnType<typeof createPtyManager> | null = null
+let settingsStoreRef: ReturnType<typeof createSettingsStore> | null = null
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -65,11 +68,23 @@ if (!gotLock) {
   app
     .whenReady()
     .then(async () => {
-      const scriptsPersistence = createElectronStore<ScriptsData>('easyops-scripts', { scripts: [], groups: [] }, 'data')
-      const settingsPersistence = createElectronStore<Settings>('easyops-settings', DEFAULT_SETTINGS, 'data')
+      // 生产环境按当前设置(含 auto 跟随系统 locale)决定主进程侧报错与原生弹窗语言;
+      // 设置文件本身损坏时 settingsStore 尚未建好,回落系统 locale
+      const mainLocale = (): ReturnType<typeof resolveAppLocale> =>
+        resolveAppLocale(settingsStoreRef ? settingsStoreRef.get().language : undefined)
+      const scriptsPersistence = createElectronStore<ScriptsData>(
+        'easyops-scripts',
+        { scripts: [], groups: [] },
+        'data',
+        { getLocale: mainLocale }
+      )
+      const settingsPersistence = createElectronStore<Settings>('easyops-settings', DEFAULT_SETTINGS, 'data', {
+        getLocale: mainLocale
+      })
 
-      const scriptsStore = createScriptsStore(scriptsPersistence)
       const settingsStore = createSettingsStore(settingsPersistence)
+      settingsStoreRef = settingsStore
+      const scriptsStore = createScriptsStore(scriptsPersistence, { getLocale: mainLocale })
 
       const { updaterHandle } = registerIpc({
         scripts: scriptsStore,
@@ -91,7 +106,8 @@ if (!gotLock) {
           mainWindow?.webContents.send(channel, payload)
         },
         env: shellEnv(process.env as Record<string, string>),
-        platform: process.platform
+        platform: process.platform,
+        getLocale: mainLocale
       })
       ptyManagerRef = ptyManager
 
@@ -122,7 +138,7 @@ if (!gotLock) {
     .catch((err: unknown) => {
       console.error('[EasyOps] 主进程启动失败:', err)
       // 启动失败必须报错并退出:否则进程会变成无窗口却持着单实例锁的僵尸,之后每次点图标都秒退
-      dialog.showErrorBox('EasyOps 启动失败', err instanceof Error ? err.message : String(err))
+      dialog.showErrorBox(mt('app.startupFailed', resolveAppLocale(undefined)), err instanceof Error ? err.message : String(err))
       app.quit()
     })
 

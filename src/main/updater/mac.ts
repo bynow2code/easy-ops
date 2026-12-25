@@ -1,3 +1,5 @@
+import { mt, type MainMessageKey } from '../i18n'
+import type { ResolvedLocale } from '../../shared/locale'
 import { app, shell } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -64,17 +66,17 @@ interface Release {
  * 静态 download 地址无此限流,且一份清单同时带版本号与各 zip 的 sha512,不用二次拉清单。
  * /releases/latest 与 /releases/latest/download 同样只指向非预发布版,语义与旧 API 一致。
  */
-async function fetchLatestRelease(): Promise<Release> {
+async function fetchLatestRelease(locale: ResolvedLocale = 'zh'): Promise<Release> {
   const manifestUrl = `https://github.com/${REPO}/releases/latest/download/latest-mac.yml`
   const response = await fetch(manifestUrl, {
     redirect: 'follow',
     headers: { 'User-Agent': 'EasyOps' },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
   })
-  if (!response.ok) throw new Error(`获取最新版本失败:HTTP ${response.status}`)
+  if (!response.ok) throw new Error(mt('updater.fetchReleaseFailed', locale, { status: response.status }))
   const yml = await response.text()
   const version = yml.match(/^version:\s*['"]?([^'"\s]+)['"]?\s*$/m)?.[1] ?? ''
-  if (!version) throw new Error('更新清单中未找到版本号')
+  if (!version) throw new Error(mt('updater.noVersionInManifest', locale))
   const checksums = parseLatestMacChecksums(yml)
   return {
     version,
@@ -119,7 +121,12 @@ export interface MacUpdaterHandle {
   install: () => Promise<void>
 }
 
-export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdaterHandle {
+export function createMacUpdater(
+  emit: (event: UpdateEvent) => void,
+  getLocale?: () => ResolvedLocale
+): MacUpdaterHandle {
+  const loc = (): ResolvedLocale => getLocale?.() ?? 'zh'
+  const t = (key: MainMessageKey, vars?: Record<string, string | number>): string => mt(key, loc(), vars)
   let pendingRelease: Release | null = null
   let extractedAppPath: string | null = null
   let workDir: string | null = null
@@ -139,12 +146,12 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
       pendingRelease = null
       extractedAppPath = null
       if (!app.isPackaged) {
-        emit({ status: 'error', message: '开发模式不支持检查更新' })
+        emit({ status: 'error', message: t('updater.devMode') })
         return
       }
       emit({ status: 'checking' })
       try {
-        const release = await fetchLatestRelease()
+        const release = await fetchLatestRelease(loc())
         const current = app.getVersion()
         if (compareVersions(current, release.version) >= 0) {
           emit({ status: 'not-available' })
@@ -159,11 +166,11 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
     async download() {
       if (!pendingRelease) {
-        emit({ status: 'error', message: '请先检查更新' })
+        emit({ status: 'error', message: t('updater.checkFirst') })
         return
       }
       if (downloading) {
-        emit({ status: 'error', message: '正在下载更新,请稍候' })
+        emit({ status: 'error', message: t('updater.downloading') })
         return
       }
 
@@ -175,7 +182,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
       const asset = release.assets.find((a) => a.name.endsWith(`${arch}.zip`))
 
       if (!asset) {
-        emit({ status: 'error', message: '未找到适用于当前架构的更新包' })
+        emit({ status: 'error', message: t('updater.noArchAsset') })
         await openReleasePage(release.htmlUrl)
         return
       }
@@ -183,7 +190,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
       // check 阶段已拉取并缓存 latest-mac.yml 的 sha512;mac 无代码签名,下载完成后必须按它校验完整性
       const expectedSha512 = release.checksums[asset.name]
       if (!expectedSha512) {
-        emit({ status: 'error', message: `更新清单中没有 ${asset.name} 的校验值,已打开下载页面,请手动安装` })
+        emit({ status: 'error', message: t('updater.noChecksum', { asset: asset.name }) })
         await openReleasePage(release.htmlUrl)
         return
       }
@@ -202,7 +209,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         const armIdleTimer = (): void => {
           if (idleTimer) clearTimeout(idleTimer)
           idleTimer = setTimeout(
-            () => idleController.abort(new Error(`下载超时:超过 ${DOWNLOAD_IDLE_TIMEOUT_MS / 1000} 秒没有收到数据`)),
+            () => idleController.abort(new Error(t('updater.downloadTimeout', { seconds: DOWNLOAD_IDLE_TIMEOUT_MS / 1000 }))),
             DOWNLOAD_IDLE_TIMEOUT_MS
           )
         }
@@ -211,7 +218,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
           redirect: 'follow',
           signal: idleController.signal
         })
-        if (!response.ok || !response.body) throw new Error(`下载失败:HTTP ${response.status}`)
+        if (!response.ok || !response.body) throw new Error(t('updater.downloadHttpFailed', { status: response.status }))
 
         // 更新包有 100MB 以上,慢速网络下要下几分钟 —— 进度必须边下边报。
         // 这里以 content-length 为分母逐块换算百分比,交给上报器按百分比变化节流后才推给渲染层。
@@ -244,7 +251,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
         const actualSha512 = await sha512File(zipPath)
         if (actualSha512 !== expectedSha512) {
-          throw new Error('更新包完整性校验失败(sha512 不匹配),已丢弃本次下载')
+          throw new Error(t('updater.shaMismatch'))
         }
 
         // 传输已完成。校验与解压阶段没有字节进度可报,这里补一个 100% 让 UI 停在满格而不是悬在中途。
@@ -258,7 +265,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
         const entries = await fs.readdir(extractDir)
         const appBundle = entries.find((name) => name.endsWith('.app'))
-        if (!appBundle) throw new Error('更新包中未找到 .app')
+        if (!appBundle) throw new Error(t('updater.noAppBundle'))
         extractedAppPath = path.join(extractDir, appBundle)
 
         emit({ status: 'downloaded', version: release.version })
@@ -274,7 +281,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
       return (async () => {
         try {
           if (!pendingRelease) {
-            emit({ status: 'error', message: '请先检查更新' })
+            emit({ status: 'error', message: t('updater.checkFirst') })
             return
           }
           if (!extractedAppPath || !workDir) {
@@ -287,7 +294,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
           try {
             await fs.access(extractedAppPath)
           } catch {
-            emit({ status: 'error', message: '已下载的更新包不存在,请重新下载' })
+            emit({ status: 'error', message: t('updater.downloadMissing') })
             await openReleasePage(pendingRelease.htmlUrl)
             return
           }
@@ -300,7 +307,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
           if (action === 'manual-download') {
             emit({
               status: 'error',
-              message: '当前安装位置或权限不支持自动更新,已打开下载页面,请手动替换应用'
+              message: t('updater.cannotAutoInstall')
             })
             await openReleasePage(pendingRelease.htmlUrl)
             return
@@ -327,7 +334,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err)
           console.error('[EasyOps] 安装更新失败:', detail)
-          emit({ status: 'error', message: `安装更新失败:${detail},已打开下载页面,请手动替换应用` })
+          emit({ status: 'error', message: t('updater.installFailed', { detail }) })
           if (pendingRelease) await openReleasePage(pendingRelease.htmlUrl).catch(() => undefined)
         }
       })()

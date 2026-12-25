@@ -9,6 +9,7 @@ import { terminalPalette } from '../theme/tokens'
 import { isSignificantResize, terminalSizeChanged, type TerminalBox } from '../utils/terminalFit'
 import { isCopyShortcut } from '../utils/terminalCopy'
 import { readTerminalBuffer } from '../utils/aiContext'
+import { tNow } from '../i18n'
 
 /** 与 App.tsx 同一判定口径(同步读,避免异步 info 造成的首帧差异) */
 const IS_MAC = /Mac/i.test(navigator.platform)
@@ -94,7 +95,7 @@ export function TerminalView({
       if (selection) {
         window.api.clipboard.writeText(selection)
         // 可选链:AppContext 的默认值是空对象,组件万一被用在 <App> 之外也只是没有提示、不炸
-        messageRef.current?.success?.({ content: '已复制', key: 'terminal-copy', duration: 1.2 })
+        messageRef.current?.success?.({ content: tNow('terminal.copied'), key: 'terminal-copy', duration: 1.2 })
       }
       return false
     })

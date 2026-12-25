@@ -1,4 +1,5 @@
 import type { WebPanelSite } from './webPanel'
+import type { LanguagePreference, ResolvedLocale } from './locale'
 
 export interface Script {
   id: string
@@ -39,6 +40,8 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 
 export interface Settings {
   theme: ThemeMode
+  /** 界面语言:auto 跟随系统 locale(中文环境中文、其余回退英文),也可强制 zh/en */
+  language: LanguagePreference
   shellId: string | null
   customShells: CustomShell[]
   checkUpdateOnLaunch: boolean
@@ -82,22 +85,34 @@ export interface ValidationResult {
   message?: string
 }
 
-export function validateScriptName(name: unknown): ValidationResult {
+export function validateScriptName(name: unknown, locale: ResolvedLocale = 'zh'): ValidationResult {
   if (typeof name !== 'string' || name.trim().length === 0) {
-    return { ok: false, message: '脚本名称不能为空' }
+    return { ok: false, message: locale === 'en' ? 'Script name is required' : '脚本名称不能为空' }
   }
   if (Array.from(name).length > SCRIPT_NAME_MAX) {
-    return { ok: false, message: `脚本名称不能超过 ${SCRIPT_NAME_MAX} 个字符` }
+    return {
+      ok: false,
+      message:
+        locale === 'en'
+          ? `Script name cannot exceed ${SCRIPT_NAME_MAX} characters`
+          : `脚本名称不能超过 ${SCRIPT_NAME_MAX} 个字符`
+    }
   }
   return { ok: true }
 }
 
-export function validateGroupName(name: unknown): ValidationResult {
+export function validateGroupName(name: unknown, locale: ResolvedLocale = 'zh'): ValidationResult {
   if (typeof name !== 'string' || name.trim().length === 0) {
-    return { ok: false, message: '分组名称不能为空' }
+    return { ok: false, message: locale === 'en' ? 'Group name is required' : '分组名称不能为空' }
   }
   if (Array.from(name).length > GROUP_NAME_MAX) {
-    return { ok: false, message: `分组名称不能超过 ${GROUP_NAME_MAX} 个字符` }
+    return {
+      ok: false,
+      message:
+        locale === 'en'
+          ? `Group name cannot exceed ${GROUP_NAME_MAX} characters`
+          : `分组名称不能超过 ${GROUP_NAME_MAX} 个字符`
+    }
   }
   return { ok: true }
 }
@@ -106,9 +121,12 @@ export function validateGroupName(name: unknown): ValidationResult {
  * 内容校验:只要求是字符串。
  * 内容现在在内容面板里编辑,新建/导入时为空是合法状态(先建后写)。
  */
-export function validateScriptContent(content: unknown): ValidationResult {
+export function validateScriptContent(content: unknown, locale: ResolvedLocale = 'zh'): ValidationResult {
   if (typeof content !== 'string') {
-    return { ok: false, message: '脚本内容必须是字符串' }
+    return {
+      ok: false,
+      message: locale === 'en' ? 'Script content must be a string' : '脚本内容必须是字符串'
+    }
   }
   return { ok: true }
 }

@@ -3,7 +3,14 @@ import type { Group, Script, Settings, ShellInfo } from '../shared/types'
 
 const api = {
   app: {
-    info: (): Promise<{ version: string; repo: string; platform: string; packaged: boolean }> =>
+    info: (): Promise<{
+      version: string
+      repo: string
+      platform: string
+      packaged: boolean
+      locale: string
+      resolvedLocale?: 'zh' | 'en'
+    }> =>
       ipcRenderer.invoke('app:info'),
     openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', { url }),
     quit: (): Promise<void> => ipcRenderer.invoke('app:quit')

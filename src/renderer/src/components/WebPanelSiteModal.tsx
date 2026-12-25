@@ -10,6 +10,7 @@ import {
   normalizeWebPanelUrl,
   type WebPanelSite
 } from '../../../shared/webPanel'
+import { useT } from '../i18n'
 
 export interface WebPanelSiteModalProps {
   open: boolean
@@ -25,6 +26,7 @@ export interface WebPanelSiteModalProps {
  */
 export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSiteModalProps): JSX.Element {
   const { message } = App.useApp()
+  const t = useT()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
@@ -49,13 +51,13 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
   const handleSubmit = (): void => {
     const normalizedUrl = normalizeWebPanelUrl(url)
     if (!normalizedUrl) {
-      message.error('请输入合法的 http(s) 地址')
+      message.error(t('webpanelSite.invalidUrl'))
       return
     }
     // 同一地址加两次只会得到两个共用登录态的站点,没有任何意义
     const duplicated = sites.some((site) => site.id !== editingId && site.url === normalizedUrl)
     if (duplicated) {
-      message.warning('该地址已在列表中')
+      message.warning(t('webpanelSite.dupUrl'))
       return
     }
 
@@ -65,7 +67,7 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
       try {
         return new URL(normalizedUrl).hostname
       } catch {
-        return '新站点'
+        return t('webpanelSite.fallbackName')
       }
     })()
 
@@ -79,7 +81,7 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
       )
     } else {
       if (sites.length >= WEB_PANEL_SITES_MAX) {
-        message.warning(`最多 ${WEB_PANEL_SITES_MAX} 个站点`)
+        message.warning(t('webpanelSite.maxSites', { count: WEB_PANEL_SITES_MAX }))
         return
       }
       onChange(
@@ -104,7 +106,7 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
   }
 
   return (
-    <Modal open={open} title="网页面板站点" onCancel={onClose} footer={null} width={560}>
+    <Modal open={open} title={t('webpanelSite.title')} onCancel={onClose} footer={null} width={560}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div
           style={{
@@ -117,7 +119,7 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
           {sites.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={<span style={{ fontSize: 12 }}>还没有站点,在下面添加</span>}
+              description={<span style={{ fontSize: 12 }}>{t('webpanelSite.empty')}</span>}
               style={{ margin: '18px 0' }}
             />
           ) : (
@@ -148,19 +150,19 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
                 <Button
                   type="text"
                   size="small"
-                  aria-label={`编辑站点 ${site.name}`}
+                  aria-label={t('webpanelSite.editAria', { name: site.name })}
                   icon={<EditOutlined />}
                   onClick={() => startEdit(site)}
                 />
                 <Popconfirm
-                  title="删除这个站点?"
-                  description="只删除入口,浏览器数据与登录态留在本机"
-                  okText="删除"
-                  cancelText="取消"
+                  title={t('webpanelSite.deleteTitle')}
+                  description={t('webpanelSite.deleteDesc')}
+                  okText={t('common.delete')}
+                  cancelText={t('common.cancel')}
                   okButtonProps={{ danger: true }}
                   onConfirm={() => handleRemove(site)}
                 >
-                  <Button type="text" size="small" danger aria-label={`删除站点 ${site.name}`} icon={<DeleteOutlined />} />
+                  <Button type="text" size="small" danger aria-label={t('webpanelSite.deleteAria', { name: site.name })} icon={<DeleteOutlined />} />
                 </Popconfirm>
               </div>
             ))
@@ -170,7 +172,7 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <Input
             size="small"
-            placeholder="站点名称(可留空,默认取域名)"
+            placeholder={t('webpanelSite.namePlaceholder')}
             maxLength={WEB_PANEL_SITE_NAME_MAX}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -184,15 +186,15 @@ export function WebPanelSiteModal({ open, sites, onChange, onClose }: WebPanelSi
           />
           <Space size={8}>
             <Button type="primary" size="small" onClick={handleSubmit}>
-              {editingId ? '保存' : '添加'}
+              {editingId ? t('common.save') : t('common.add')}
             </Button>
             {editingId ? (
               <Button size="small" onClick={resetForm}>
-                取消编辑
+                {t('webpanelSite.cancelEdit')}
               </Button>
             ) : null}
             <Button size="small" type="link" onClick={handleRestorePresets}>
-              恢复预设站点
+              {t('webpanelSite.restorePresets')}
             </Button>
           </Space>
         </div>

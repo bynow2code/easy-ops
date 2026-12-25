@@ -2,6 +2,8 @@ import Store from 'electron-store'
 import { app, dialog } from 'electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import type { ResolvedLocale } from '../../shared/locale'
+import { mt } from '../i18n'
 
 export interface Persistence<T> {
   read: () => T
@@ -21,8 +23,10 @@ const isSyntaxError = (err: unknown): boolean =>
 export function createElectronStore<T extends Record<string, any>>(
   name: string,
   defaults: T,
-  key: string
+  key: string,
+  options?: { getLocale?: () => ResolvedLocale }
 ): Persistence<T> {
+  const loc = (): ResolvedLocale => options?.getLocale?.() ?? 'zh'
   const filePath = path.join(app.getPath('userData'), `${name}.json`)
   let store: Store<T> | null = null
   let cache: T = defaults
@@ -40,8 +44,8 @@ export function createElectronStore<T extends Record<string, any>>(
 
   const backupNotice = (backupPath: string | null): string =>
     backupPath
-      ? `原文件已备份到:\n${backupPath}`
-      : `原文件自动备份失败(目录不可写或文件被占用),原文件仍保留在原位置未覆盖:\n${filePath}`
+      ? mt('persist.backupDone', loc(), { path: backupPath })
+      : mt('persist.backupFailed', loc(), { path: filePath })
 
   try {
     // 不传 defaults 给 Store:否则 conf 会把 defaults 在 JSON 根层也写一份死副本,与 key('data') 里的真数据并存
@@ -64,10 +68,10 @@ export function createElectronStore<T extends Record<string, any>>(
       store = null
     }
     dialog.showErrorBox(
-      backupPath ? '配置文件已损坏,已备份并重置' : '配置文件已损坏,自动备份未完成',
-      backupPath
-        ? `数据文件无法解析为 JSON。\n${backupNotice(backupPath)}\n\n应用已以初始配置启动,可从备份文件中找回内容。`
-        : `数据文件无法解析为 JSON。\n${backupNotice(backupPath)}\n\n当前会话暂以初始配置在内存中运行;请手动处理或备份原文件后再保存。`
+      mt(backupPath ? 'persist.corruptResetTitle' : 'persist.corruptNoBackupTitle', loc()),
+      mt(backupPath ? 'persist.corruptResetBodyBackup' : 'persist.corruptResetBodyNoBackup', loc(), {
+        notice: backupNotice(backupPath)
+      })
     )
   }
 
@@ -85,8 +89,8 @@ export function createElectronStore<T extends Record<string, any>>(
         store = new Store<T>({ name })
         store.set(key, next)
         dialog.showErrorBox(
-          '配置文件被外部改坏,已备份并恢复',
-          `${backupNotice(backupPath)}\n\n当前编辑的数据已重新写入文件并继续生效。`
+          mt('persist.externalCorruptTitle', loc()),
+          mt('persist.externalCorruptBody', loc(), { notice: backupNotice(backupPath) })
         )
       }
       cache = structuredClone(next)

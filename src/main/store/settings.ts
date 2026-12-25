@@ -12,10 +12,12 @@ import {
   normalizeWebPanelSites,
   resolveWebPanelSite
 } from '../../shared/webPanel'
+import { isLanguagePreference } from '../../shared/locale'
 import type { Persistence } from './persistence'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  language: 'auto',
   shellId: null,
   customShells: [],
   checkUpdateOnLaunch: true,
@@ -82,6 +84,7 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
   let cache: Settings = {
     ...DEFAULT_SETTINGS,
     ...persisted,
+    language: isLanguagePreference(persisted.language) ? persisted.language : 'auto',
     collapsedGroupIds: sanitizeCollapsedIds(persisted.collapsedGroupIds),
     ...sanitizeWebPanelFields(persisted)
   }
@@ -97,6 +100,10 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
       if (patch.theme !== undefined) {
         if (!THEMES.includes(patch.theme)) throw new Error(`无效的主题值: ${String(patch.theme)}`)
         next.theme = patch.theme
+      }
+      if (patch.language !== undefined) {
+        if (!isLanguagePreference(patch.language)) throw new Error(`无效的语言设置: ${String(patch.language)}`)
+        next.language = patch.language
       }
       if (patch.shellId !== undefined) {
         next.shellId = typeof patch.shellId === 'string' && patch.shellId.length > 0 ? patch.shellId : null

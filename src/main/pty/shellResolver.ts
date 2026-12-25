@@ -1,4 +1,6 @@
 import type { ShellInfo } from '../../shared/types'
+import type { ResolvedLocale } from '../../shared/locale'
+import { mt } from '../i18n'
 
 export interface ShellResolverDeps {
   /** 检测到的系统 shell 列表 */
@@ -7,6 +9,8 @@ export interface ShellResolverDeps {
   getCustomShells: () => { id: string; name: string; path: string }[]
   /** 设置中的默认 shell id */
   getPreferredShellId: () => string | null
+  /** 错误提示语言;默认中文,生产由 IPC 层注入当前界面语言 */
+  getLocale?: () => ResolvedLocale
 }
 
 /**
@@ -17,6 +21,7 @@ export interface ShellResolverDeps {
 export function createShellResolver(
   deps: ShellResolverDeps
 ): (scriptShellId: string | null) => Promise<ShellInfo> {
+  const getLocale = deps.getLocale ?? (() => 'zh' as const)
   return async (scriptShellId) => {
     const wanted = scriptShellId ?? deps.getPreferredShellId()
 
@@ -33,11 +38,11 @@ export function createShellResolver(
     if (found) return found
 
     if (wanted) {
-      throw new Error(`找不到脚本指定的 shell(${wanted}),请在脚本设置或应用设置中重新选择`)
+      throw new Error(mt('shell.notFoundForScript', getLocale(), { id: wanted }))
     }
 
     const fallback = shells[0]
-    if (!fallback) throw new Error('未检测到可用的 shell,请在设置中配置')
+    if (!fallback) throw new Error(mt('shell.noneDetected', getLocale()))
     return fallback
   }
 }

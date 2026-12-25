@@ -24,6 +24,7 @@ import { useTerminalStore } from './store/useTerminalStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
 import { SETTINGS_CHANGED_EVENT } from './utils/appEvents'
+import { syncLanguageFromSettings, useT } from './i18n'
 
 /**
  * 自绘顶栏(window 拖拽区)的右键处理器。
@@ -42,6 +43,7 @@ function TopBar({
   hasUpdate: boolean
 }): JSX.Element {
   const { mode, setMode } = useTheme()
+  const t = useT()
   const [version, setVersion] = useState('')
   const maximized = useTerminalStore((s) => s.maximizedRunId !== null)
 
@@ -86,7 +88,7 @@ function TopBar({
             <span
               className="t-close"
               role="button"
-              aria-label="关闭窗口"
+              aria-label={t('topbar.closeWindow')}
               tabIndex={0}
               onClick={() => void window.api.win.close()}
               onKeyDown={(e) => {
@@ -101,7 +103,7 @@ function TopBar({
             <span
               className="t-min"
               role="button"
-              aria-label="最小化窗口"
+              aria-label={t('topbar.minimizeWindow')}
               tabIndex={0}
               onClick={() => void window.api.win.minimize()}
               onKeyDown={(e) => {
@@ -116,7 +118,7 @@ function TopBar({
             <span
               className="t-max"
               role="button"
-              aria-label="最大化窗口"
+              aria-label={t('topbar.maximizeWindow')}
               tabIndex={0}
               onClick={() => void window.api.win.toggleMaximize()}
               onKeyDown={(e) => {
@@ -158,9 +160,9 @@ function TopBar({
           value={mode}
           onChange={(value) => setMode(value as ThemeMode)}
           options={[
-            { label: '浅色', value: 'light' },
-            { label: '深色', value: 'dark' },
-            { label: '跟随系统', value: 'system' }
+            { label: t('topbar.light'), value: 'light' },
+            { label: t('topbar.dark'), value: 'dark' },
+            { label: t('topbar.system'), value: 'system' }
           ]}
         />
         {/* 有待知晓的更新时在按钮右上角点亮小圆点;颜色取主题强调色(--app-primary),
@@ -172,13 +174,13 @@ function TopBar({
             icon={<SettingOutlined />}
             onClick={onOpenSettings}
           >
-            设置
+            {t('common.settings')}
           </Button>
           {hasUpdate ? (
             <span
               role="img"
-              aria-label="有可用更新"
-              title="有可用更新"
+              aria-label={t('topbar.updateAvailable')}
+              title={t('topbar.updateAvailable')}
               style={{
                 position: 'absolute',
                 top: -3,
@@ -199,6 +201,7 @@ function TopBar({
 }
 
 export function ScriptDetail(): JSX.Element {
+  const t = useT()
   const selectedScriptId = useAppStore((s) => s.selectedScriptId)
   const scripts = useAppStore((s) => s.scripts)
   const openTabs = useAppStore((s) => s.openTabs)
@@ -230,7 +233,7 @@ export function ScriptDetail(): JSX.Element {
       >
         <FileTextOutlined style={{ fontSize: 26, opacity: 0.35 }} />
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          选择脚本后,在这里直接编辑它的内容
+          {t('detail.emptyHint')}
         </Typography.Text>
       </div>
     )
@@ -271,18 +274,18 @@ export function ScriptDetail(): JSX.Element {
                 items: [
                   {
                     key: 'close-all',
-                    label: '关闭全部',
+                    label: t('common.closeAll'),
                     onClick: () => requestTabClose([...openTabs])
                   },
                   {
                     key: 'close-left',
-                    label: '关闭左边',
+                    label: t('detail.closeLeft'),
                     disabled: tabIndex === 0,
                     onClick: () => requestTabClose(openTabs.slice(0, tabIndex))
                   },
                   {
                     key: 'close-right',
-                    label: '关闭右边',
+                    label: t('detail.closeRight'),
                     disabled: tabIndex === openTabs.length - 1,
                     onClick: () => requestTabClose(openTabs.slice(tabIndex + 1))
                   }
@@ -322,13 +325,13 @@ export function ScriptDetail(): JSX.Element {
                   悬停/键盘聚焦时点让位给关闭符(与 API 工具页签同款交互,tab 宽度不跳动) */}
               <span className="app-tab-slot">
                 {isDirty ? (
-                  <span className="app-tab-dirty" role="img" aria-label={`未保存 ${tab.name}`} />
+                  <span className="app-tab-dirty" role="img" aria-label={t('detail.unsavedAria', { name: tab.name })} />
                 ) : null}
                 <span
                   className="app-tab-close"
                   role="button"
                   tabIndex={0}
-                  aria-label={`关闭页签 ${tab.name}`}
+                  aria-label={t('detail.closeTabAria', { name: tab.name })}
                   onClick={(e) => {
                     e.stopPropagation()
                     requestTabClose([tab.id])
@@ -392,6 +395,7 @@ export function terminalColumnStyle(maximized: boolean): CSSProperties {
 }
 
 function Workspace(): JSX.Element {
+  const t = useT()
   const rowRef = useRef<HTMLDivElement>(null)
   const leftRef = useRef<HTMLDivElement>(null)
   const [mainRatio, setMainRatio] = useState(DEFAULT_MAIN_SPLIT_RATIO)
@@ -485,7 +489,7 @@ function Workspace(): JSX.Element {
           </div>
           <Splitter
             orientation="horizontal"
-            label="调整脚本列表与详情的高度"
+            label={t('splitter.detailHeight')}
             onDrag={(clientY) => setDetailRatio(ratioFrom(leftRef, clientY, true))}
             onNudge={(delta) => setDetailRatio((r) => clampSplitRatio(r + delta, DEFAULT_DETAIL_SPLIT_RATIO))}
             onReset={() => setDetailRatio(DEFAULT_DETAIL_SPLIT_RATIO)}
@@ -501,7 +505,7 @@ function Workspace(): JSX.Element {
 
         <Splitter
           orientation="vertical"
-          label="调整脚本区与终端区的宽度"
+          label={t('splitter.mainWidth')}
           onDrag={(clientX) => setMainRatio(ratioFrom(rowRef, clientX, false))}
           onNudge={(delta) => setMainRatio((r) => clampSplitRatio(r + delta, DEFAULT_MAIN_SPLIT_RATIO))}
           onReset={() => setMainRatio(DEFAULT_MAIN_SPLIT_RATIO)}
@@ -536,6 +540,16 @@ export default function App(): JSX.Element {
       .get()
       .then((s) => setMode(s.theme))
       .catch((err) => console.error('[App] 主题设置读取失败:', err))
+  }, [])
+
+  useEffect(() => {
+    // 启动与导入配置后同步语言(language=auto 时按系统 locale 解析);store 更新自动驱动全树重渲染
+    const syncLang = (): void => {
+      void syncLanguageFromSettings()
+    }
+    syncLang()
+    window.addEventListener(SETTINGS_CHANGED_EVENT, syncLang)
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, syncLang)
   }, [])
 
   const handleModeChange = (next: ThemeMode): void => {

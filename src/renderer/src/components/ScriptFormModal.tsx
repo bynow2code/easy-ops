@@ -12,6 +12,7 @@ import {
   toSelectValue,
   toShellIdPatch
 } from '../settings/shellOverride'
+import { useI18nStore, useT } from '../i18n'
 
 /** 分组选择器的节点:`name` 是给搜索过滤用的纯字符串副本(见 treeData 注释) */
 interface GroupTreeOption {
@@ -28,6 +29,8 @@ interface GroupTreeOption {
  */
 export function ScriptFormModal(): JSX.Element {
   const { message } = App.useApp()
+  const t = useT()
+  const locale = useI18nStore((s) => s.locale)
   const form = useAppStore((s) => s.form)
   const groups = useAppStore((s) => s.groups)
   const closeForm = useAppStore((s) => s.closeForm)
@@ -125,7 +128,7 @@ export function ScriptFormModal(): JSX.Element {
     setExpandedKeys(value.trim() ? groupParentIds(groups) : groupAncestorIds(groups, selectedGroupId))
   }
 
-  const nameCheck = validateScriptName(name)
+  const nameCheck = validateScriptName(name, locale)
 
   const handleOk = async (): Promise<void> => {
     if (submittingRef.current) return
@@ -164,12 +167,12 @@ export function ScriptFormModal(): JSX.Element {
     <Modal
       open={open}
       centered
-      title={isCreate ? '新建脚本' : '编辑脚本'}
+      title={isCreate ? t('script.newScript') : t('script.editTitle')}
       onOk={handleOk}
       onCancel={closeForm}
       confirmLoading={submitting}
-      okText="保存"
-      cancelText="取消"
+      okText={t('common.save')}
+      cancelText={t('common.cancel')}
       width={720}
       // 让 Modal 常驻,把挂载开销挪出弹窗入场动画(实测不这样做动画只有 ~39fps)
       forceRender
@@ -178,24 +181,24 @@ export function ScriptFormModal(): JSX.Element {
     >
       <Form layout="vertical">
         <Form.Item
-          label="脚本名称"
+          label={t('script.nameLabel')}
           required
-          help={`最长 ${SCRIPT_NAME_MAX} 个字符,当前 ${Array.from(name).length} 个`}
+          help={t('form.nameLengthHelp', { max: SCRIPT_NAME_MAX, count: Array.from(name).length })}
           validateStatus={name.length > 0 && !nameCheck.ok ? 'error' : undefined}
         >
           <Input
             value={name}
             autoFocus
-            placeholder="例如:启动本地服务"
+            placeholder={t('script.namePlaceholder')}
             onChange={(e) => setName(e.target.value)}
           />
         </Form.Item>
 
-        <Form.Item label="分组" help="可留空,表示不归入任何分组;按层级展示,任意层级都能选">
+        <Form.Item label={t('script.groupLabel')} help={t('script.groupHelp')}>
           <TreeSelect
             value={selectedGroupId ?? undefined}
             allowClear
-            placeholder="未分组"
+            placeholder={t('script.ungrouped')}
             treeData={treeData}
             showSearch
             treeNodeFilterProp="name"
@@ -211,19 +214,19 @@ export function ScriptFormModal(): JSX.Element {
 
         <Form.Item
           label="Shell"
-          help={`不指定时跟随全局 shell${followGlobalHint ? `(当前:${followGlobalHint})` : ''}`}
+          help={t('script.shellHelp', { hint: followGlobalHint ? t('script.shellHintPrefix', { name: followGlobalHint }) : '' })}
         >
           <Select
             value={toSelectValue(shellId)}
-            options={buildOverrideOptions(shells, shellId)}
+            options={buildOverrideOptions(shells, shellId, locale)}
             onChange={(value) => setShellId(toShellIdPatch(value))}
           />
         </Form.Item>
 
         {isCreate ? (
-          <Form.Item help="创建后在下方内容区直接输入脚本内容">
+          <Form.Item help={t('script.createHelp')}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              内容不在这里填 —— 建好就写,下面那块内容区才是编辑器。
+              {t('script.createHint')}
             </Typography.Text>
           </Form.Item>
         ) : null}

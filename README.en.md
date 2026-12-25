@@ -28,7 +28,7 @@ A real interactive terminal — scripts can read your input, and you can keep ty
 
 A collapsible web pane under the terminal, preset with DeepSeek and Doubao — or add any URL, internal tools included. Hit the AI icon on a card to drop the script and recent output straight into the composer. Each site keeps its own login session.
 
-One-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
+English & Chinese UI (follows your system language by default, switchable in Settings) · one-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
 
 ## Download
 

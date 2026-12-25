@@ -2,6 +2,8 @@ import { app, ipcMain } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { createUpdater, type Updater, type UpdateEvent } from '../updater'
 import { consumeMacUpdateError } from '../updater/mac'
+import { mt } from '../i18n'
+import type { ResolvedLocale } from '../../shared/locale'
 
 export interface UpdaterIpcHandle {
   updater: Updater
@@ -23,7 +25,11 @@ export function isReplayableUpdateEvent(event: UpdateEvent): boolean {
   return REPLAYABLE_STATUS.has(event.status)
 }
 
-export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): UpdaterIpcHandle {
+export function registerUpdaterIpc(
+  getWindow: () => BrowserWindow | null,
+  getLocale?: () => ResolvedLocale
+): UpdaterIpcHandle {
+  const loc = (): ResolvedLocale => getLocale?.() ?? 'zh'
   // 设置面板由 antd Modal 包裹,首次打开前 children 不渲染,启动时(3s 后)推送的事件会被丢弃,
   // 因此这里缓存最近一次可回放的事件,供渲染层挂载时主动来取。
   let lastEvent: UpdateEvent | null = null
@@ -35,7 +41,7 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
     getWindow()?.webContents.send('update:event', event)
   }
 
-  const updater = createUpdater(emit)
+  const updater = createUpdater(emit, loc)
 
   // mac 自研替换脚本在 app 退出后才运行,失败无处上报 —— 它把原因写进错误文件,
   // 这里在启动时消费并转为可回放的 error 事件(仅 mac 产物,别在其他平台去读删临时目录同名文件)
@@ -44,7 +50,7 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
     if (lastInstallError) {
       emit({
         status: 'error',
-        message: `上次自动更新未完成:${lastInstallError},请重新检查更新,仍失败时请手动下载安装`
+        message: mt('updater.prevInstallFailed', loc(), { detail: lastInstallError })
       })
     }
   }

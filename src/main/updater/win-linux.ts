@@ -1,3 +1,5 @@
+import { mt } from '../i18n'
+import type { ResolvedLocale } from '../../shared/locale'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { app } from 'electron'
@@ -55,7 +57,11 @@ function relaunch(target: string): void {
   }
 }
 
-export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): UpdaterHandle {
+export function createWinLinuxUpdater(
+  emit: (event: UpdateEvent) => void,
+  getLocale?: () => ResolvedLocale
+): UpdaterHandle {
+  const t = (key: Parameters<typeof mt>[0]): string => mt(key, getLocale?.() ?? 'zh')
   const { autoUpdater } = electronUpdater
 
   autoUpdater.autoDownload = false
@@ -72,7 +78,7 @@ export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): Updat
   return {
     async check() {
       if (!app.isPackaged) {
-        emit({ status: 'error', message: '开发模式不支持检查更新' })
+        emit({ status: 'error', message: t('updater.devMode') })
         return
       }
       try {

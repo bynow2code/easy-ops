@@ -59,22 +59,34 @@ export interface AiContextInput {
   output: string
 }
 
-export function buildAiPrompt(input: AiContextInput): string {
-  const blocks: string[] = ['我在终端里遇到了问题,请帮我分析原因,并给出可以直接执行的修复步骤。']
+export function buildAiPrompt(input: AiContextInput, locale: 'zh' | 'en' = 'zh'): string {
+  const blocks: string[] = [
+    locale === 'en'
+      ? 'I ran into an issue in my terminal. Please analyze the cause and give me fix steps I can run directly.'
+      : '我在终端里遇到了问题,请帮我分析原因,并给出可以直接执行的修复步骤。'
+  ]
 
   const env: string[] = []
-  if (input.terminalTitle) env.push(`- 终端:${input.terminalTitle}`)
-  if (input.scriptName) env.push(`- 脚本:${input.scriptName}`)
-  if (env.length > 0) blocks.push(`【环境】\n${env.join('\n')}`)
+  const labelTerminal = locale === 'en' ? 'Terminal' : '终端'
+  const labelScript = locale === 'en' ? 'Script' : '脚本'
+  if (input.terminalTitle) env.push(locale === 'en' ? `- ${labelTerminal}: ${input.terminalTitle}` : `- ${labelTerminal}:${input.terminalTitle}`)
+  if (input.scriptName) env.push(locale === 'en' ? `- ${labelScript}: ${input.scriptName}` : `- ${labelScript}:${input.scriptName}`)
+  if (env.length > 0) blocks.push(locale === 'en' ? `## Environment\n${env.join('\n')}` : `【环境】\n${env.join('\n')}`)
 
   const script = input.scriptContent ?? ''
   if (script.trim().length > 0) {
-    blocks.push(`【脚本内容】\n${fence(script)}`)
+    blocks.push(locale === 'en' ? `## Script content\n${fence(script)}` : `【脚本内容】\n${fence(script)}`)
   }
 
   const output = input.output.trim()
   blocks.push(
-    output.length > 0 ? `【终端最近输出】\n${fence(output)}` : '【终端最近输出】\n(这个终端还没有输出)'
+    locale === 'en'
+      ? output.length > 0
+        ? `## Recent terminal output\n${fence(output)}`
+        : '## Recent terminal output\n(No output in this terminal yet)'
+      : output.length > 0
+        ? `【终端最近输出】\n${fence(output)}`
+        : '【终端最近输出】\n(这个终端还没有输出)'
   )
 
   return blocks.join('\n\n')

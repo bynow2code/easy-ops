@@ -2,6 +2,7 @@ import { dialog, ipcMain } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { createNodeShellProbe, detectShells, isValidShellPath } from '../pty/shell'
 import type { SettingsStore } from '../store/settings'
+import { resolveAppLocale } from '../systemLocale'
 
 export function registerShellIpc(getWindow: () => BrowserWindow | null, settings: SettingsStore): void {
   ipcMain.handle('shell:detect', async () => {
@@ -19,7 +20,7 @@ export function registerShellIpc(getWindow: () => BrowserWindow | null, settings
 
   ipcMain.handle('shell:validate', async (_event, payload: { path: string }) => {
     const probe = createNodeShellProbe()
-    return isValidShellPath(payload.path, probe)
+    return isValidShellPath(payload.path, probe, resolveAppLocale(settings.get().language))
   })
 
   ipcMain.handle('shell:browse', async () => {

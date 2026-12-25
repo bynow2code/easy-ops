@@ -17,6 +17,7 @@ import { toUserMessage } from '../utils/toUserMessage'
 import { SETTINGS_CHANGED_EVENT } from '../utils/appEvents'
 import { computeDropAction, insertIntoSiblings, type DragItem, type DropPosition, type DropTarget } from '../utils/treeDnd'
 import { buildBatchDeletePlan, rangeBetween, resolveShiftAnchor } from '../utils/multiSelect'
+import { useI18nStore, useT } from '../i18n'
 
 /**
  * 搜索按「名称」匹配(Postman 式):内容不参与,避免出现名称对不上却命中结果的困惑。
@@ -69,12 +70,7 @@ const caretCenter = (depth: number): number => ROW_PAD + depth * TREE_INDENT + C
  * 「子分组」,排版用的「目录 / 子目录」只在内部注释里出现。注意别去改
  * editor/shellKeywords.ts —— 那里的「目录」指的是真实文件系统目录,不是本概念。
  */
-const groupMenuItems: MenuProps['items'] = [
-  { key: 'add-subgroup', label: '新建子分组' },
-  { key: 'rename', label: '重命名' },
-  { type: 'divider' },
-  { key: 'delete', label: '删除分组', danger: true }
-]
+
 
 /**
  * 脚本行 ⋯ 菜单的固定项;复制/删除收敛进菜单后,行上只留高频的执行/编辑。
@@ -84,10 +80,7 @@ const groupMenuItems: MenuProps['items'] = [
  * 要嘛全留要嘛全去。这里选了全去(纯文字菜单),故两项都无图标。
  * 注意 danger: true 必须保留:「删除」去掉图标后,红色是它唯一的危险提示。
  */
-const scriptMenuItems: MenuProps['items'] = [
-  { key: 'copy', label: '复制' },
-  { key: 'delete', label: '删除', danger: true }
-]
+
 
 /** 递归树的节点:目录 + 子目录 + 直接挂的脚本 */
 interface GroupNode {
@@ -162,6 +155,20 @@ export function Sidebar(): JSX.Element {
   const openForm = useAppStore((s) => s.openForm)
   const setSearch = useAppStore((s) => s.setSearch)
   const { modal, message } = App.useApp()
+  const t = useT()
+  const locale = useI18nStore((s) => s.locale)
+
+  // 菜单文案随当前语言生成;保留无图标纯文字设计(见上方注释)
+  const groupMenuItems: MenuProps['items'] = [
+    { key: 'add-subgroup', label: t('group.newSubgroup') },
+    { key: 'rename', label: t('group.rename') },
+    { type: 'divider' },
+    { key: 'delete', label: t('group.deleteMenu'), danger: true }
+  ]
+  const scriptMenuItems: MenuProps['items'] = [
+    { key: 'copy', label: t('script.copyMenu') },
+    { key: 'delete', label: t('common.delete'), danger: true }
+  ]
 
   /** 折叠的分组 id 集合;搜索时强制全部展开,保证结果可见 */
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -586,7 +593,7 @@ export function Sidebar(): JSX.Element {
       const created = await window.api.scripts.duplicate(script.id)
       await reload()
       selectScript(created.id)
-      message.success(`已创建「${created.name}」`)
+      message.success(t('script.duplicateOk', { name: created.name }))
     } catch (err) {
       message.error(toUserMessage(err))
     }
@@ -595,11 +602,11 @@ export function Sidebar(): JSX.Element {
   const handleDeleteScript = (script: Script): void => {
     modal.confirm({
       centered: true,
-      title: '删除脚本',
-      content: `确定删除「${script.name}」吗?此操作不可撤销。`,
-      okText: '删除',
+      title: t('script.deleteTitle'),
+      content: t('script.deleteConfirm', { name: script.name }),
+      okText: t('common.delete'),
       okButtonProps: { danger: true },
-      cancelText: '取消',
+      cancelText: t('common.cancel'),
       onOk: async () => {
         try {
           await window.api.scripts.remove(script.id)
@@ -618,25 +625,25 @@ export function Sidebar(): JSX.Element {
   const handleBatchDelete = (rawIds: string[]): void => {
     // 以 store 最新快照求交(弹框前):菜单渲染的 validSelected 是渲染期快照,
     // 期间列表可能已变(其他入口删除)
-    const plan = buildBatchDeletePlan(useAppStore.getState().scripts, rawIds)
+    const plan = buildBatchDeletePlan(useAppStore.getState().scripts, rawIds, locale)
     if (!plan) {
-      message.warning('所选脚本已不存在,无需删除')
+      message.warning(t('script.goneWarning'))
       return
     }
     modal.confirm({
       centered: true,
-      title: '删除脚本',
+      title: t('script.deleteTitle'),
       content: plan.content,
-      okText: '删除',
+      okText: t('common.delete'),
       okButtonProps: { danger: true },
-      cancelText: '取消',
+      cancelText: t('common.cancel'),
       onOk: async () => {
         // 确认框打开期间列表仍可能变化:按执行时刻的列表重新求交,
         // 已消失的 id 静默跳过、不计入失败数,否则会误报「N 个删除失败,已保留」
-        const live = buildBatchDeletePlan(useAppStore.getState().scripts, plan.targets.map((t) => t.id))
+        const live = buildBatchDeletePlan(useAppStore.getState().scripts, plan.targets.map((item) => item.id), locale)
         if (!live) {
           clearSelection()
-          message.warning('所选脚本已不存在,无需删除')
+          message.warning(t('script.goneWarning'))
           return
         }
         // allSettled:单条失败不拖累其他;失败的留在列表,成功的 reload 后消失
@@ -645,7 +652,7 @@ export function Sidebar(): JSX.Element {
         await reload()
         // 删除落地后选区已无意义,清掉避免留下脏高亮/脏锚点
         clearSelection()
-        if (failed > 0) message.error(`${failed} 个脚本删除失败,已保留`)
+        if (failed > 0) message.error(t('script.deleteFailedKeep', { count: failed }))
       }
     })
   }
@@ -654,11 +661,11 @@ export function Sidebar(): JSX.Element {
     // 删除一律级联:确认文案只交代「连子分组与脚本一并删」+ 不可撤销,不列数量
     modal.confirm({
       centered: true,
-      title: '删除分组',
-      content: `删除分组『${group.name}』?其下脚本与子分组将一并删除,此操作不可撤销。`,
-      okText: '删除',
+      title: t('group.deleteTitle'),
+      content: t('group.deleteConfirm', { name: group.name }),
+      okText: t('common.delete'),
       okButtonProps: { danger: true },
-      cancelText: '取消',
+      cancelText: t('common.cancel'),
       onOk: async () => {
         try {
           await window.api.groups.remove(group.id)
@@ -764,7 +771,7 @@ export function Sidebar(): JSX.Element {
                     // 与 scriptMenuItems 同一菜单槽位,同样不带 icon(见上方注释):
                     // 这一项若留图标,会让它在两种菜单间左右跳动。
                     key: 'batch-delete',
-                    label: `删除 ${validSelected.length} 个脚本`,
+                    label: t('script.batchDeleteMenu', { count: validSelected.length }),
                     danger: true
                   }
                 ]
@@ -835,11 +842,11 @@ export function Sidebar(): JSX.Element {
             {script.name}
           </Typography.Text>
           <span className="app-row-actions" style={{ display: 'flex', flex: '0 0 auto' }}>
-            <Tooltip title="执行">
+            <Tooltip title={t('common.run')}>
               <Button
                 type="text"
                 size="small"
-                aria-label={`执行 ${script.name}`}
+                aria-label={t('script.runAria', { name: script.name })}
                 icon={<PlayCircleOutlined />}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -847,7 +854,7 @@ export function Sidebar(): JSX.Element {
                 }}
               />
             </Tooltip>
-            <Tooltip title="编辑">
+            <Tooltip title={t('common.edit')}>
               <Button
                 type="text"
                 size="small"
@@ -883,7 +890,7 @@ export function Sidebar(): JSX.Element {
                 type="text"
                 size="small"
                 icon={<MoreOutlined />}
-                aria-label="更多操作"
+                aria-label={t('script.moreActions')}
                 onClick={(e) => e.stopPropagation()}
               />
             </Dropdown>
@@ -895,12 +902,12 @@ export function Sidebar(): JSX.Element {
 
   /** ＋ 直达新建脚本,建到当前分组;分组若被折叠则顺手展开(事件驱动,与「新建子分组」菜单一致) */
   const renderAddScriptAction = (groupId: string): JSX.Element => (
-    <Tooltip title="在此分组新建脚本">
+    <Tooltip title={t('script.newHereTip')}>
       <Button
         type="text"
         size="small"
         icon={<PlusOutlined />}
-        aria-label="在此分组新建脚本"
+        aria-label={t('script.newHereTip')}
         onClick={(e) => {
           e.stopPropagation()
           setCollapsedIds((prev) => {
@@ -955,7 +962,7 @@ export function Sidebar(): JSX.Element {
           }
         }}
       >
-        <Button type="text" size="small" icon={<MoreOutlined />} aria-label="分组操作" />
+        <Button type="text" size="small" icon={<MoreOutlined />} aria-label={t('group.actionsAria')} />
       </Dropdown>
     </Space>
   )
@@ -1007,7 +1014,7 @@ export function Sidebar(): JSX.Element {
             role="button"
             tabIndex={0}
             aria-expanded={expanded}
-            aria-label={`分组 ${node.group.name}`}
+            aria-label={t('group.aria', { name: node.group.name })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
@@ -1115,13 +1122,13 @@ export function Sidebar(): JSX.Element {
                   type="secondary"
                   style={{ display: 'block', fontSize: 13, fontWeight: 500, lineHeight: '20px' }}
                 >
-                  暂无脚本
+                  {t('sidebar.emptyGroupTitle')}
                 </Typography.Text>
                 <Typography.Text
                   type="secondary"
                   style={{ display: 'block', fontSize: 13, lineHeight: '20px', marginTop: 2 }}
                 >
-                  新建脚本或子分组,也可拖入条目归组。
+                  {t('sidebar.emptyGroupHint')}
                 </Typography.Text>
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <Button
@@ -1129,13 +1136,13 @@ export function Sidebar(): JSX.Element {
                     icon={<PlusOutlined />}
                     onClick={() => openForm({ type: 'script-create', groupId: node.group.id })}
                   >
-                    新建脚本
+                    {t('script.newScript')}
                   </Button>
                   <Button
                     size="small"
                     onClick={() => openForm({ type: 'group-create', parentId: node.group.id })}
                   >
-                    新建子分组
+                    {t('group.newSubgroup')}
                   </Button>
                 </div>
               </div>
@@ -1161,12 +1168,12 @@ export function Sidebar(): JSX.Element {
           allowClear
           size="small"
           prefix={<SearchOutlined />}
-          placeholder="搜索脚本"
+          placeholder={t('sidebar.searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ flex: 1, minWidth: 0 }}
         />
-        <Tooltip title="新建分组">
+        <Tooltip title={t('group.newGroup')}>
           <Button
             size="small"
             type="text"
@@ -1175,7 +1182,7 @@ export function Sidebar(): JSX.Element {
             // 现在统一语义:**+ = 新建**,具体新建什么由所在位置决定
             // (工具栏 = 顶层分组,目录行 = 该目录下的脚本)。
             icon={<PlusOutlined />}
-            aria-label="新建分组"
+            aria-label={t('group.newGroup')}
             onClick={() => openForm({ type: 'group-create', parentId: null })}
           />
         </Tooltip>
@@ -1222,15 +1229,15 @@ export function Sidebar(): JSX.Element {
         }
       >
         {nothingAtAll ? (
-          <CenteredHint text="还没有脚本,先用上方的新建分组建分组,再通过分组上的 ＋ 添加脚本" />
+          <CenteredHint text={t('sidebar.emptyAll')} />
         ) : searchEmpty ? (
           // 搜索无任何命中(脚本名与目录名都没匹配):整树替换成提示;
           // 非搜索态即使 0 脚本也要渲染树,否则「有分组但还没有脚本」的新用户会看不到任何 ＋ 入口
-          <CenteredHint text="没有匹配的脚本" />
+          <CenteredHint text={t('sidebar.searchEmpty')} />
         ) : (
           // 整棵树是「可多选的脚本列表」:listbox 容器 + 每行 role="option"/aria-selected,
           // 屏幕阅读器才能播报多选态(审查 I-C)。目录头不参与多选,故不加 option 角色
-          <div role="listbox" aria-label="脚本列表" aria-multiselectable>
+          <div role="listbox" aria-label={t('sidebar.listAria')} aria-multiselectable>
             {/* 整棵目录树递归渲染;无分组脚本直接作为顶层行,排在所有顶层目录之后 */}
             {tree.map((node) => renderGroupNode(node, 0))}
             {rootScripts.map((s) => renderScript(s, 0))}

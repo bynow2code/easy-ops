@@ -6,6 +6,8 @@ import {
 } from '../../shared/types'
 import type { Group, Script } from '../../shared/types'
 import type { Persistence } from './persistence'
+import type { ResolvedLocale } from '../../shared/locale'
+import { mt } from '../i18n'
 
 export interface ScriptsData {
   scripts: Script[]
@@ -107,7 +109,6 @@ function applyOrderById<T extends { id: string; order: number }>(items: T[], ids
   })
 }
 
-const COPY_SUFFIX = ' 副本'
 
 /** 递增尝试的上限;正常不会触顶,只是避免异常数据把生成逻辑拖成死循环 */
 const COPY_NAME_ATTEMPTS = 999
@@ -122,17 +123,22 @@ function truncateTo(value: string, max: number): string {
  * 副本名:原名后加「 副本」,已被占用则递增为「原名 副本 2」「原名 副本 3」…
  * 加后缀前先截断原名,保证结果不超过长度上限。
  */
-function buildCopyName(sourceName: string, existingNames: string[]): string {
+function buildCopyName(sourceName: string, existingNames: string[], copySuffix: string): string {
   const taken = new Set(existingNames)
   for (let n = 1; n <= COPY_NAME_ATTEMPTS; n++) {
-    const suffix = n === 1 ? COPY_SUFFIX : `${COPY_SUFFIX} ${n}`
+    const suffix = n === 1 ? copySuffix : `${copySuffix} ${n}`
     const candidate = `${truncateTo(sourceName, SCRIPT_NAME_MAX - Array.from(suffix).length)}${suffix}`
     if (!taken.has(candidate)) return candidate
   }
-  throw new Error('无法生成可用的副本名称')
+  throw new Error(mt('scripts.copyExhausted'))
 }
 
-export function createScriptsStore(persistence: Persistence<ScriptsData>): ScriptsStore {
+export function createScriptsStore(
+  persistence: Persistence<ScriptsData>,
+  options?: { getLocale?: () => ResolvedLocale }
+): ScriptsStore {
+  const getLocale = options?.getLocale ?? (() => 'zh' as const)
+  const loc = (): ResolvedLocale => getLocale()
   const state = (): ScriptsData => {
     const raw = persistence.read()
     return {
@@ -173,9 +179,9 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
     },
 
     createScript(input) {
-      const nameCheck = validateScriptName(input.name)
+      const nameCheck = validateScriptName(input.name, loc())
       if (!nameCheck.ok) throw new Error(nameCheck.message)
-      const contentCheck = validateScriptContent(input.content)
+      const contentCheck = validateScriptContent(input.content, loc())
       if (!contentCheck.ok) throw new Error(contentCheck.message)
 
       const data = state()
@@ -197,18 +203,20 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
       const data = state()
       const ordered = normalizeOrder(data.scripts)
       const index = ordered.findIndex((s) => s.id === id)
-      if (index === -1) throw new Error(`脚本不存在: ${id}`)
+      if (index === -1) throw new Error(mt('scripts.notFound', loc(), { id }))
 
       const source = ordered[index]
+      const suffix = mt('scripts.copySuffix', loc())
       const name = buildCopyName(
         source.name,
-        ordered.map((s) => s.name)
+        ordered.map((s) => s.name),
+        suffix
       )
-      const nameCheck = validateScriptName(name)
+      const nameCheck = validateScriptName(name, loc())
       if (!nameCheck.ok) throw new Error(nameCheck.message)
 
       // 副本紧跟原脚本,但要让过该脚本已有的副本,连续复制时名称从上到下才是递增的
-      const copyPrefix = `${source.name}${COPY_SUFFIX}`
+      const copyPrefix = `${source.name}${suffix}`
       let insertAt = index + 1
       while (insertAt < ordered.length && ordered[insertAt].name.startsWith(copyPrefix)) insertAt++
 
@@ -233,14 +241,14 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
     updateScript(id, patch) {
       const data = state()
       const index = data.scripts.findIndex((s) => s.id === id)
-      if (index === -1) throw new Error(`脚本不存在: ${id}`)
+      if (index === -1) throw new Error(mt('scripts.notFound', loc(), { id }))
 
       if (patch.name !== undefined) {
-        const nameCheck = validateScriptName(patch.name)
+        const nameCheck = validateScriptName(patch.name, loc())
         if (!nameCheck.ok) throw new Error(nameCheck.message)
       }
       if (patch.content !== undefined) {
-        const contentCheck = validateScriptContent(patch.content)
+        const contentCheck = validateScriptContent(patch.content, loc())
         if (!contentCheck.ok) throw new Error(contentCheck.message)
       }
 
@@ -257,7 +265,7 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
 
     deleteScript(id) {
       const data = state()
-      if (!data.scripts.some((s) => s.id === id)) throw new Error(`脚本不存在: ${id}`)
+      if (!data.scripts.some((s) => s.id === id)) throw new Error(mt('scripts.notFound', loc(), { id }))
       commit({ ...data, scripts: data.scripts.filter((s) => s.id !== id) })
     },
 
@@ -267,12 +275,12 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
     },
 
     createGroup(name, parentId = null) {
-      const nameCheck = validateGroupName(name)
+      const nameCheck = validateGroupName(name, loc())
       if (!nameCheck.ok) throw new Error(nameCheck.message)
       const data = state()
       const parent = parentId ?? null
       if (parent && !data.groups.some((g) => g.id === parent)) {
-        throw new Error(`父分组不存在: ${parent}`)
+        throw new Error(mt('scripts.parentGroupNotFound', loc(), { id: parent }))
       }
       // order 只在兄弟之间递增,嵌套后全局混排会让子目录 order 虚高
       const siblings = data.groups.filter((g) => (g.parentId ?? null) === parent)
@@ -288,11 +296,11 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
     },
 
     updateGroup(id, name) {
-      const nameCheck = validateGroupName(name)
+      const nameCheck = validateGroupName(name, loc())
       if (!nameCheck.ok) throw new Error(nameCheck.message)
       const data = state()
       const index = data.groups.findIndex((g) => g.id === id)
-      if (index === -1) throw new Error(`分组不存在: ${id}`)
+      if (index === -1) throw new Error(mt('scripts.groupNotFound', loc(), { id }))
       const groups = [...data.groups]
       groups[index] = { ...groups[index], name }
       commit({ ...data, groups })
@@ -301,11 +309,11 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
 
     moveGroup(id, parentId) {
       const target = parentId ?? null
-      if (id === target) throw new Error('不能把分组移动到自己')
+      if (id === target) throw new Error(mt('scripts.moveToSelf', loc()))
       const data = state()
-      if (!data.groups.some((g) => g.id === id)) throw new Error(`分组不存在: ${id}`)
+      if (!data.groups.some((g) => g.id === id)) throw new Error(mt('scripts.groupNotFound', loc(), { id }))
       if (target && !data.groups.some((g) => g.id === target)) {
-        throw new Error(`父分组不存在: ${target}`)
+        throw new Error(mt('scripts.parentGroupNotFound', loc(), { id: target }))
       }
       // 防环:目标父分组不能是自己旗下任意后代。先建「父 → 子」索引,再从 id 往下走。
       // visited 兜底:normalizeGroups 已在入口断环,这里再拦一道,
@@ -321,7 +329,7 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
         const cur = stack.pop()!
         if (seen.has(cur)) continue
         seen.add(cur)
-        if (cur === target) throw new Error('不能把分组移动到自己的子分组')
+        if (cur === target) throw new Error(mt('scripts.moveToChild', loc()))
         stack.push(...(childrenOf.get(cur) ?? []))
       }
       const from = data.groups.find((g) => g.id === id)!.parentId ?? null
@@ -342,7 +350,7 @@ export function createScriptsStore(persistence: Persistence<ScriptsData>): Scrip
     deleteGroup(id) {
       const data = state()
       const target = data.groups.find((g) => g.id === id)
-      if (!target) throw new Error(`分组不存在: ${id}`)
+      if (!target) throw new Error(mt('scripts.groupNotFound', loc(), { id }))
       const doomed = new Set<string>([id])
       const stack = [id]
       while (stack.length > 0) {

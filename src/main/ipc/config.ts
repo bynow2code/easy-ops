@@ -6,6 +6,7 @@ import { buildExportPayload, filterPortableSettings, parseImport } from '../stor
 import { createNodeShellProbe, detectShells } from '../pty/shell'
 import type { ScriptsStore } from '../store/scripts'
 import type { SettingsStore } from '../store/settings'
+import { resolveAppLocale } from '../systemLocale'
 
 export interface ConfigIpcDeps {
   getWindow: () => BrowserWindow | null
@@ -52,7 +53,7 @@ export function registerConfigIpc(deps: ConfigIpcDeps): void {
     if (!filePath) return { canceled: true }
 
     const raw = await fs.readFile(filePath, 'utf8')
-    const parsed = parseImport(raw)
+    const parsed = parseImport(raw, resolveAppLocale(deps.settings.get().language))
 
     // 先解析校验再落盘:解析失败抛错,原数据保持不变
     if (!parsed.ok) {
@@ -83,10 +84,14 @@ export function registerConfigIpc(deps: ConfigIpcDeps): void {
           .map((shell) => shell.id)
       : []
 
-    const { settings, warnings } = filterPortableSettings(incoming, {
-      exists,
-      knownShellIds: [...detectedIds, ...incomingCustomIds, ...currentCustomIds]
-    })
+    const { settings, warnings } = filterPortableSettings(
+      incoming,
+      {
+        exists,
+        knownShellIds: [...detectedIds, ...incomingCustomIds, ...currentCustomIds]
+      },
+      resolveAppLocale(deps.settings.get().language)
+    )
 
     // 换机导入时旧 shellId 可能在本机不存在,留着会让脚本一运行就报错。
     // 这里用「过滤后真正落盘」的自定义 shell,避免保留指向已失效路径的覆盖。

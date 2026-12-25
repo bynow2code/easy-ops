@@ -1,3 +1,5 @@
+import { mt } from '../i18n'
+import type { ResolvedLocale } from '../../shared/locale'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
@@ -175,15 +177,16 @@ export interface ShellPathValidation {
 
 export async function isValidShellPath(
   shellPath: string,
-  probe: ShellProbe
+  probe: ShellProbe,
+  locale: ResolvedLocale = 'zh'
 ): Promise<ShellPathValidation> {
   if (!(await probe.fileExists(shellPath))) {
     // fileExists 实为 X_OK 校验,故不可执行的文件也会落在此分支,文案需覆盖两种原因
-    return { valid: false, reason: '文件不存在或不可执行' }
+    return { valid: false, reason: mt('shell.notExecutable', locale) }
   }
   const version = await safeVersion(probe, shellPath)
   if (!version) {
-    return { valid: false, reason: '文件无法执行或未返回版本信息' }
+    return { valid: false, reason: mt('shell.execFailed', locale) }
   }
   return { valid: true, version }
 }

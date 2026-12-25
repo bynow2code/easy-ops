@@ -1,4 +1,6 @@
 import type { ShellInfo } from '../../shared/types'
+import type { ResolvedLocale } from '../../shared/locale'
+import { mt } from '../i18n'
 import { buildSourceCommand, buildWslSourceCommand, isWslShell } from './runner'
 import { nextTitle } from './title'
 import type { PtyLike, PtySpawnFn } from './types'
@@ -24,6 +26,7 @@ export interface PtyManagerDeps {
   emit: (channel: 'pty:data' | 'pty:exit', payload: unknown) => void
   env: Record<string, string>
   platform: NodeJS.Platform
+  getLocale?: () => ResolvedLocale
 }
 
 export interface SessionSummary {
@@ -71,6 +74,7 @@ const PROMPT_RE = /[$#%>]\s*$/
 const PROMPT_WAIT_MS = 3000
 
 export function createPtyManager(deps: PtyManagerDeps): PtyManager {
+  const getLocale = deps.getLocale ?? (() => 'zh' as const)
   const sessions = new Map<string, Session>()
 
   const titles = (): string[] => Array.from(sessions.values()).map((s) => s.title)
@@ -121,7 +125,7 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
       } catch (err) {
         // spawn 失败时回收已写出的临时脚本,并以中文前缀上抛(保留原始信息便于诊断)
         await deps.cleanupTempScript(tempFile)
-        throw new Error(`终端启动失败: ${err instanceof Error ? err.message : String(err)}`)
+        throw new Error(mt('pty.startFailed', getLocale(), { message: err instanceof Error ? err.message : String(err) }))
       }
 
       const session: Session = {
@@ -193,7 +197,7 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
 
     write(runId, data) {
       const session = sessions.get(runId)
-      if (!session) throw new Error(`终端会话不存在: ${runId}`)
+      if (!session) throw new Error(mt('pty.sessionNotFound', getLocale(), { id: runId }))
       session.pty.write(data)
     },
 
