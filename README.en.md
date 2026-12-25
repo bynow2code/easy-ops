@@ -6,7 +6,7 @@
 
 ## Screenshot
 
-![EasyOps main interface](./docs/assets/easy-ops-screenshot.png)
+![EasyOps main interface](./docs/assets/easy-ops-screenshot-en.png)
 
 ## The problem it solves
 
