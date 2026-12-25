@@ -1,6 +1,6 @@
 # EasyOps Shell Manager
 
-[简体中文](./README.md) | English
+English | [简体中文](./README.zh.md)
 
 > Keep every scattered shell script in one window — one click to run.
 

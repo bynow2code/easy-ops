@@ -1,6 +1,6 @@
 # EasyOps shell 管理
 
-简体中文 | [English](./README.en.md)
+[English](./README.md) | 简体中文
 
 > 把散落在各处的 shell 脚本收进一个窗口，点一下就跑。
 

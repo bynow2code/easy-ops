@@ -1,6 +1,6 @@
 # 开发文档
 
-> 面向使用者的内容见 README（[中文](../README.md) / [English](../README.en.md)）。本文只讲开发、测试与发布。
+> 面向使用者的内容见 README（[English](../README.md) / [中文](../README.zh.md)）。本文只讲开发、测试与发布。
 
 ## 环境要求
 
