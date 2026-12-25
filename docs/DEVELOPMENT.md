@@ -55,9 +55,9 @@ src/
 
 - **主进程保持 CJS 输出**（`electron-store@8` 是 CJS，不能升到纯 ESM 的 11.x）。
 - **校验双侧做**：名称长度等约束在主进程（权威），渲染层做即时反馈。
-- **中英文 i18n（`Settings.language: 'auto' | 'zh' | 'en'`，默认 `'auto'`）**：`shared/locale.ts` 的 `resolveLocale` 在 `auto` 下按系统 locale 判定（`zh*` → `'zh'`，其余含 `C` / `POSIX` → `'en'`，供 AppImageHub 等外部目录收录测试使用）。主进程 `systemLocaleTag()` 依次读 `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`，未设再读 `app.getLocale()`，随 `app:info` 返回给渲染层。
+- **中英文 i18n（`Settings.language: 'auto' | 'zh' | 'en'`，默认 `'en'` 英文）**：默认就是英文（`DEFAULT_SETTINGS.language = 'en'`、`resolveLocale(undefined, …)` 与未知系统 locale 兜底都为 `'en'`，`index.html` 初始 `lang="en"`）。只有显式选 `'auto'` 才按系统 locale 判定（`zh*` → `'zh'`，其余含 `C` / `POSIX` → `'en'`，供 AppImageHub 等外部目录收录测试使用）；也可显式强制 `'zh'` / `'en'`。主进程 `systemLocaleTag()` 依次读 `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`，未设再读 `app.getLocale()`，随 `app:info` 返回给渲染层。
   - 渲染层：`i18n/messages.ts` 以 `zh` 为基准键（改中文文案只改这里），`en` 类型为 `Record<MessageKey, string>`，**漏翻任何 key 都会 typecheck 报错**；组件内一律用 `useT()` 取 `t`（订阅 locale 自动重渲染），非组件回调用 `tNow()`。启动时 `main.tsx` 先用 `localStorage('easyops-locale')` 防首帧闪烁，`App` 挂载及收到 `SETTINGS_CHANGED_EVENT`（导入配置）后调 `syncLanguageFromSettings()` 权威同步；antd 组件库文案在 `main.tsx` / `ThemeProvider` 的 `ConfigProvider` 同步切 `zh_CN`/`en_US`。
-  - 主进程/共享层：错误与弹窗文案走 `src/main/i18n.ts` 的 `mt(key, locale, vars)`（含 `types.ts` 校验器的 `locale` 可选参数），**所有新增 `locale` / `getLocale` 参数默认 `'zh'`**，纯函数与测试不读系统环境；生产入口（`main/index.ts`、IPC 层）显式注入 `resolveAppLocale(settings.language)`。测试断言旧中文文案无需改动，英文用例显式传 locale 或切换 store（见 `tests/main/locale.test.ts`、`tests/renderer/i18n.test.tsx`）。
+  - 主进程/共享层：错误与弹窗文案走 `src/main/i18n.ts` 的 `mt(key, locale, vars)`（含 `types.ts` 校验器的 `locale` 可选参数），**所有新增 `locale` / `getLocale` 参数默认 `'zh'`**，纯函数与测试不读系统环境；生产入口（`main/index.ts`、IPC 层）显式注入 `resolveAppLocale(settings.language)`。所有面向用户的提示（界面文案、aria/Tooltip、toast、确认弹窗、表单校验、错误 toast、主进程报错与更新提示、原生错误弹窗、代码补全 detail `shellKeywords.ts`、AI 提示词模板）都有中英文版本；纯数据品牌名（预设站点 `DeepSeek`/`豆包`）属用户数据不强行翻译。`shellKeywords.completionsFor` 默认实时读 i18n store，CodeMirror 补全源无需重建。测试侧：Vitest `setupFiles` 的 `tests/renderer/i18nSetup.ts` 给既有中文组件用例预置显式 `zh`（测试自己的 `beforeEach` 可覆盖），主进程中文契约用例在 settings 夹具里显式 `settings.update({ language: 'zh' })`；英文与默认英文用例见 `tests/main/locale.test.ts`、`tests/renderer/i18n.test.tsx`。
 - **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell 用 POSIX 点命令 `.` 执行它（`/bin/sh` 在 dash 下无 `source` 内建；仅 `csh`/`tcsh` 无 `.` 内建改用 `source`；WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
 - **终端只保留「关闭」一个概念**：`\x03` + `pty.kill()`；中断脚本请用 `Ctrl+C`。
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
@@ -71,7 +71,7 @@ src/
 
 ## 测试
 
-vitest，**58 个测试文件、共 700 个用例**（2026-12 实测全绿），分两套环境：
+vitest，**58 个测试文件、共 709 个用例**（2026-12 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部

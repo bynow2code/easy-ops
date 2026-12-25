@@ -60,7 +60,11 @@ const zh = {
   'persist.corruptResetBodyNoBackup': '数据文件无法解析为 JSON。\n{notice}\n\n当前会话暂以初始配置在内存中运行;请手动处理或备份原文件后再保存。',
   'persist.externalCorruptTitle': '配置文件被外部改坏,已备份并恢复',
   'persist.externalCorruptBody': '{notice}\n\n当前编辑的数据已重新写入文件并继续生效。',
-  'app.startupFailed': 'EasyOps 启动失败'
+  'app.startupFailed': 'EasyOps 启动失败',
+  'settings.invalidTheme': '无效的主题值: {value}',
+  'settings.invalidLanguage': '无效的语言设置: {value}',
+  'updater.copyFailed': '拷贝新版本失败',
+  'updater.replaceFailed': '替换新版本失败'
 } as const
 
 export type MainMessageKey = keyof typeof zh
@@ -125,7 +129,11 @@ const en: Record<MainMessageKey, string> = {
   'persist.corruptResetBodyNoBackup': 'The data file is not valid JSON.\n{notice}\n\nThis session is running with default settings in memory. Back up the original file manually before saving.',
   'persist.externalCorruptTitle': 'Config file was corrupted externally; backed up and restored',
   'persist.externalCorruptBody': '{notice}\n\nYour current data has been written back to the file and remains active.',
-  'app.startupFailed': 'EasyOps failed to start'
+  'app.startupFailed': 'EasyOps failed to start',
+  'settings.invalidTheme': 'Invalid theme value: {value}',
+  'settings.invalidLanguage': 'Invalid language setting: {value}',
+  'updater.copyFailed': 'Failed to copy the new version',
+  'updater.replaceFailed': 'Failed to replace with the new version'
 }
 
 export function mt(

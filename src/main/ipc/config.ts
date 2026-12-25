@@ -61,7 +61,7 @@ export function registerConfigIpc(deps: ConfigIpcDeps): void {
     }
 
     const probe = createNodeShellProbe()
-    const knownShells = await detectShells(probe)
+    const knownShells = await detectShells(probe, resolveAppLocale(deps.settings.get().language))
     const detectedIds = knownShells.map((s) => s.id)
     const currentCustomIds = deps.settings.get().customShells.map((s) => s.id)
 

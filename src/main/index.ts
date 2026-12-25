@@ -82,7 +82,7 @@ if (!gotLock) {
         getLocale: mainLocale
       })
 
-      const settingsStore = createSettingsStore(settingsPersistence)
+      const settingsStore = createSettingsStore(settingsPersistence, { getLocale: mainLocale })
       settingsStoreRef = settingsStore
       const scriptsStore = createScriptsStore(scriptsPersistence, { getLocale: mainLocale })
 
@@ -111,7 +111,7 @@ if (!gotLock) {
       })
       ptyManagerRef = ptyManager
 
-      registerPtyIpc(ptyManager, settingsStore, () => detectShells(createNodeShellProbe()))
+      registerPtyIpc(ptyManager, settingsStore, () => detectShells(createNodeShellProbe(), mainLocale()))
 
       spawnMainWindow()
 

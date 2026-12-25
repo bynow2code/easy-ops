@@ -316,12 +316,15 @@ export function createMacUpdater(
           // 先清掉旧的失败现场,避免下次启动把上一次的错误当成这次的
           await fs.rm(errorFilePath(), { force: true }).catch(() => undefined)
 
-          const script = buildReplaceScript({
-            appPath,
-            extractedAppPath,
-            workDir,
-            errorFile: errorFilePath()
-          })
+          const script = buildReplaceScript(
+            {
+              appPath,
+              extractedAppPath,
+              workDir,
+              errorFile: errorFilePath()
+            },
+            loc()
+          )
           // mkdtemp 建 0700 随机私有目录 + 'wx' 独占写入 + 0o700 权限:
           // 多用户共享 /tmp 下别人无法预置同名文件/符号链接或调包脚本内容(与 runner.ts 同一思路)
           const replaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'easyops-replace-'))

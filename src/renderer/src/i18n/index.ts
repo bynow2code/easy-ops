@@ -25,10 +25,10 @@ interface I18nState {
 }
 
 export const useI18nStore = create<I18nState>(() => ({
-  language: 'auto',
-  // 默认 zh:纯组件测试渲染时保持历史中文断言;真实启动由 main.tsx hydrate + App sync 更新
+  // 产品默认就是英文;中文用户可在设置里选「中文」或「自动」(跟随系统中文 locale)
+  language: 'en',
   systemLocale: undefined,
-  locale: 'zh'
+  locale: 'en'
 }))
 
 /** React 组件内使用:订阅 locale 变化自动重渲染,返回稳定的 t 函数 */
@@ -56,13 +56,11 @@ export function hydrateLocaleFromCache(): void {
 export function applyLanguage(preference: LanguagePreference, systemLocale?: string): ResolvedLocale {
   const prev = useI18nStore.getState()
   const effectiveSystem = systemLocale ?? prev.systemLocale
-  if (preference === 'auto' && !effectiveSystem) {
-    // 测试等环境没提供系统 locale:不擅自改当前界面语言
-    useI18nStore.setState({ language: preference })
-    return prev.locale
-  }
   const locale = resolveLocale(preference, effectiveSystem)
   useI18nStore.setState({ language: preference, systemLocale: effectiveSystem, locale })
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+  }
   try {
     window.localStorage.setItem(LOCALE_CACHE_KEY, locale)
   } catch {
@@ -85,7 +83,10 @@ export async function syncLanguageFromSettings(): Promise<void> {
     } catch {
       // info 读取失败不影响已有 systemLocale
     }
-    const pref: LanguagePreference = isLanguagePreference(settings.language) ? settings.language : 'auto'
+    // 设置里显式给了合法 language 就用它;部分测试桩没返回该字段时保持 store 当前语言设置
+    const pref: LanguagePreference = isLanguagePreference(settings.language)
+      ? settings.language
+      : useI18nStore.getState().language
     applyLanguage(pref, systemLocale)
   } catch {
     // settings 读取失败保持当前语言

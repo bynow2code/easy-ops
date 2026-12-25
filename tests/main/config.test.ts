@@ -90,6 +90,7 @@ beforeAll(async () => {
   const scriptsData: ScriptsData = { scripts: [makeScript()], groups: GROUPS }
   scripts = createScriptsStore(createMemoryPersistence<ScriptsData>(scriptsData))
   settings = createSettingsStore(createMemoryPersistence<Settings>({ ...SETTINGS }))
+  settings.update({ language: 'zh' }) // 中文导入错误提示契约用例
   registerConfigIpc({ getWindow: () => null, scripts, settings })
   call = async (channel, payload) => mock.__handlers.get(channel)!(null, payload)
 })

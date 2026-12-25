@@ -76,18 +76,23 @@ function installMockApi(settings: Settings, localeTag: string) {
 beforeEach(() => {
   installJsdomShims()
   window.localStorage.clear()
-  useI18nStore.setState({ language: 'auto', systemLocale: undefined, locale: 'zh' })
+  document.documentElement.lang = 'en'
+  useI18nStore.setState({ language: 'en', systemLocale: undefined, locale: 'en' })
 })
 
 afterEach(() => {
   cleanup()
-  useI18nStore.setState({ language: 'auto', systemLocale: undefined, locale: 'zh' })
+  useI18nStore.setState({ language: 'en', systemLocale: undefined, locale: 'en' })
   window.localStorage.clear()
 })
 
 describe('渲染层语言状态与同步', () => {
-  it('applyLanguage 立即切换 tNow 与缓存,带插值', () => {
+  it('applyLanguage 立即切换 tNow 与缓存,带插值,且默认英文', () => {
+    expect(tNow('common.settings')).toBe('Settings')
+    expect(document.documentElement.lang).toBe('en')
+    applyLanguage('zh', 'en-US')
     expect(tNow('common.settings')).toBe('设置')
+    expect(document.documentElement.lang).toBe('zh-CN')
     applyLanguage('en', 'zh-CN')
     expect(tNow('common.settings')).toBe('Settings')
     expect(tNow('script.deleteConfirm', { name: 'deploy' })).toBe('Delete "deploy"? This action cannot be undone.')
@@ -113,11 +118,11 @@ describe('渲染层语言状态与同步', () => {
     await syncLanguageFromSettings()
     expect(useI18nStore.getState().locale).toBe('en')
 
-    // 模拟旧测试桩:settings 无 language,app.info 无 locale → 保持当前语言不乱跳
+    // 模拟旧测试桩:settings 无 language,app.info 无 locale → 保持当前 store 的语言设置
     const api = installMockApi(fullSettings({ language: 'zh' }), '')
     api.app.info.mockResolvedValueOnce({ version: '1', repo: '', platform: 'linux', packaged: false } as never)
     api.settings.get.mockResolvedValueOnce({ theme: 'light' } as never)
-    useI18nStore.setState({ locale: 'zh' })
+    useI18nStore.setState({ language: 'zh', systemLocale: undefined, locale: 'zh' })
     await syncLanguageFromSettings()
     expect(useI18nStore.getState().locale).toBe('zh')
   })
@@ -204,5 +209,41 @@ describe('设置面板语言切换', () => {
 
     await screen.findByText('Settings')
     expect(screen.getByPlaceholderText('Search scripts')).toBeTruthy()
+  })
+})
+
+describe('产品默认英文(不受中文系统 locale 左右)', () => {
+  it('新配置 DEFAULT_SETTINGS(language=en) 在 zh_CN.UTF-8 系统下首屏也是英文且零汉字', async () => {
+    installMockApi(fullSettings(), 'zh_CN.UTF-8')
+    expect(DEFAULT_SETTINGS.language).toBe('en')
+    render(<App />)
+
+    await screen.findByText('Settings')
+    expect(screen.getByPlaceholderText('Search scripts')).toBeTruthy()
+    expect(HAN.test(document.body.textContent ?? '')).toBe(false)
+  })
+
+  it('language=auto 时中文系统显示中文、英文/未知系统显示英文', async () => {
+    const api = installMockApi(fullSettings({ language: 'auto' }), 'zh_CN.UTF-8')
+    render(<App />)
+    await screen.findByText('设置')
+    cleanup()
+
+    // 切到 en_US 系统
+    api.app.info.mockResolvedValue({ version: '1', repo: '', platform: 'linux', packaged: true, locale: 'en_US.UTF-8' })
+    render(<App />)
+    await screen.findByText('Settings')
+  })
+
+  it('代码补全提示 detail 跟随当前语言,也支持显式传 locale', async () => {
+    const { completionsFor, buildShellKeywords } = await import('../../src/renderer/src/editor/shellKeywords')
+    expect(completionsFor('cd')[0].detail).toBe('Change directory')
+    expect(completionsFor('cd', 'zh')[0].detail).toBe('切换目录')
+    expect(buildShellKeywords('en').every((k) => k.detail && !HAN.test(String(k.detail)))).toBe(true)
+
+    applyLanguage('zh', 'zh-CN')
+    expect(completionsFor('cd')[0].detail).toBe('切换目录')
+    applyLanguage('en', 'zh-CN')
+    expect(completionsFor('cd')[0].detail).toBe('Change directory')
   })
 })

@@ -1,3 +1,5 @@
+import { mt } from '../i18n'
+import type { ResolvedLocale } from '../../shared/locale'
 export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, '')
 }
@@ -43,7 +45,7 @@ export function buildReplaceScript(input: {
   extractedAppPath: string
   workDir: string
   errorFile: string
-}): string {
+}, locale: ResolvedLocale = 'zh'): string {
   const { appPath, extractedAppPath, workDir, errorFile } = input
   const staged = `${appPath}.new`
   const q = shQuote
@@ -60,9 +62,9 @@ export function buildReplaceScript(input: {
     `  if [ "$WAITED" -ge 60 ]; then cleanup; exit 0; fi`,
     '  sleep 1',
     'done',
-    `ditto ${q(extractedAppPath)} ${q(staged)} || fail '拷贝新版本失败'`,
+    `ditto ${q(extractedAppPath)} ${q(staged)} || fail ${q(mt('updater.copyFailed', locale))}`,
     `rm -rf ${q(appPath)}`,
-    `mv ${q(staged)} ${q(appPath)} || fail '替换新版本失败'`,
+    `mv ${q(staged)} ${q(appPath)} || fail ${q(mt('updater.replaceFailed', locale))}`,
     `xattr -dr com.apple.quarantine ${q(appPath)} 2>/dev/null || true`,
     `open ${q(appPath)}`,
     'cleanup'

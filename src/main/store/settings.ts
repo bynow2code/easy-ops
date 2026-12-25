@@ -12,12 +12,13 @@ import {
   normalizeWebPanelSites,
   resolveWebPanelSite
 } from '../../shared/webPanel'
-import { isLanguagePreference } from '../../shared/locale'
+import { isLanguagePreference, type ResolvedLocale } from '../../shared/locale'
+import { mt } from '../i18n'
 import type { Persistence } from './persistence'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  language: 'auto',
+  language: 'en',
   shellId: null,
   customShells: [],
   checkUpdateOnLaunch: true,
@@ -78,13 +79,17 @@ export interface SettingsStore {
   update: (patch: Partial<Settings>) => Settings
 }
 
-export function createSettingsStore(persistence: Persistence<Settings>): SettingsStore {
+export function createSettingsStore(
+  persistence: Persistence<Settings>,
+  options?: { getLocale?: () => ResolvedLocale }
+): SettingsStore {
+  const loc = (): ResolvedLocale => options?.getLocale?.() ?? 'zh'
   const persisted = persistence.read()
   // 读盘即清洗:cache 里永远是干净的 Settings(见 sanitizeCollapsedIds 注释)
   let cache: Settings = {
     ...DEFAULT_SETTINGS,
     ...persisted,
-    language: isLanguagePreference(persisted.language) ? persisted.language : 'auto',
+    language: isLanguagePreference(persisted.language) ? persisted.language : 'en',
     collapsedGroupIds: sanitizeCollapsedIds(persisted.collapsedGroupIds),
     ...sanitizeWebPanelFields(persisted)
   }
@@ -98,11 +103,11 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
       const next: Settings = { ...cache }
 
       if (patch.theme !== undefined) {
-        if (!THEMES.includes(patch.theme)) throw new Error(`无效的主题值: ${String(patch.theme)}`)
+        if (!THEMES.includes(patch.theme)) throw new Error(mt('settings.invalidTheme', loc(), { value: String(patch.theme) }))
         next.theme = patch.theme
       }
       if (patch.language !== undefined) {
-        if (!isLanguagePreference(patch.language)) throw new Error(`无效的语言设置: ${String(patch.language)}`)
+        if (!isLanguagePreference(patch.language)) throw new Error(mt('settings.invalidLanguage', loc(), { value: String(patch.language) }))
         next.language = patch.language
       }
       if (patch.shellId !== undefined) {

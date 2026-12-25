@@ -117,7 +117,7 @@ async function detectPosix(probe: ShellProbe): Promise<ShellInfo[]> {
   return dedupeShellIds(results)
 }
 
-async function detectWindows(probe: ShellProbe): Promise<ShellInfo[]> {
+async function detectWindows(probe: ShellProbe, locale: ResolvedLocale = 'zh'): Promise<ShellInfo[]> {
   const results: ShellInfo[] = []
 
   const gitBashCandidates = [...WIN_GIT_BASH_CANDIDATES]
@@ -153,7 +153,7 @@ async function detectWindows(probe: ShellProbe): Promise<ShellInfo[]> {
     if (distros.length === 0) {
       results.push({
         id: 'wsl:default',
-        name: 'WSL · 默认发行版',
+        name: locale === 'en' ? 'WSL · Default distribution' : 'WSL · 默认发行版',
         path: wslPath,
         args: ['--', 'bash', '-i'],
         version: 'WSL',
@@ -165,8 +165,8 @@ async function detectWindows(probe: ShellProbe): Promise<ShellInfo[]> {
   return results
 }
 
-export async function detectShells(probe: ShellProbe): Promise<ShellInfo[]> {
-  return probe.platform === 'win32' ? detectWindows(probe) : detectPosix(probe)
+export async function detectShells(probe: ShellProbe, locale: ResolvedLocale = 'zh'): Promise<ShellInfo[]> {
+  return probe.platform === 'win32' ? detectWindows(probe, locale) : detectPosix(probe)
 }
 
 export interface ShellPathValidation {

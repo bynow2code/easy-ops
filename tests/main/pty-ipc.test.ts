@@ -34,6 +34,7 @@ function setup(detect: ReturnType<typeof vi.fn>) {
   startMock.mockClear()
   const manager = { start: startMock } as unknown as PtyManager
   const settings = createSettingsStore(createMemoryPersistence({ ...DEFAULT_SETTINGS }))
+  settings.update({ language: 'zh' }) // 本文件断言中文 shell 错误提示
   registerPtyIpc(manager, settings, detect)
   return {
     settings,

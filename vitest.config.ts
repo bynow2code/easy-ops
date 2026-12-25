@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     environmentMatchGlobs: [['tests/renderer/**', 'jsdom']],
     include: ['tests/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/renderer/i18nSetup.ts'],
     globals: false
   }
 })

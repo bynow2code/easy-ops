@@ -7,7 +7,7 @@ import { resolveAppLocale } from '../systemLocale'
 export function registerShellIpc(getWindow: () => BrowserWindow | null, settings: SettingsStore): void {
   ipcMain.handle('shell:detect', async () => {
     const probe = createNodeShellProbe()
-    const detected = await detectShells(probe)
+    const detected = await detectShells(probe, resolveAppLocale(settings.get().language))
     const custom = settings.get().customShells.map((s) => ({
       id: s.id,
       name: s.name,

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isChineseLocale, isLanguagePreference, resolveLocale } from '../../src/shared/locale'
+import { DEFAULT_SETTINGS } from '../../src/main/store/settings'
+import { buildReplaceScript } from '../../src/main/updater/version'
+import { detectShells } from '../../src/main/pty/shell'
 import { systemLocaleTag, resolveAppLocale } from '../../src/main/systemLocale'
 import { createScriptsStore, type ScriptsData } from '../../src/main/store/scripts'
 import { createSettingsStore } from '../../src/main/store/settings'
@@ -37,7 +40,7 @@ describe('locale 解析规则', () => {
     expect(resolveLocale('auto', 'C.UTF-8')).toBe('en')
     expect(resolveLocale('auto', 'POSIX')).toBe('en')
     expect(resolveLocale('auto', 'en_US.UTF-8')).toBe('en')
-    expect(resolveLocale('auto', undefined)).toBe('zh')
+    expect(resolveLocale('auto', undefined)).toBe('en')
     expect(resolveLocale('zh', 'en-US')).toBe('zh')
     expect(resolveLocale('en', 'zh-CN')).toBe('en')
     expect(isLanguagePreference('auto') && isLanguagePreference('zh') && isLanguagePreference('en')).toBe(true)
@@ -91,7 +94,10 @@ describe('主进程系统 locale 探测与环境变量优先级', () => {
 describe('设置 language 字段持久化与清洗', () => {
   it('缺省/脏值读盘回落 auto;update 合法值落盘,非法值抛错且不污染缓存', () => {
     const s = createSettingsStore(createMemoryPersistence<Settings>({ language: 'fr' } as unknown as Settings))
-    expect(s.get().language).toBe('auto')
+    expect(s.get().language).toBe('en')
+    // 全新用户(无任何 language 落盘)默认就是英文,即便系统 locale 是中文也不变
+    const fresh = createSettingsStore(createMemoryPersistence({} as Settings))
+    expect(fresh.get().language).toBe('en')
 
     s.update({ language: 'en' })
     expect(s.get().language).toBe('en')
@@ -107,10 +113,10 @@ describe('设置 language 字段持久化与清洗', () => {
 
     expect(filterPortableSettings({ ...base, language: 'en' }, ctx).settings.language).toBe('en')
     expect(filterPortableSettings({ ...base, language: 'zh' }, ctx).settings.language).toBe('zh')
-    expect(filterPortableSettings({ ...base, language: 'xx' as never }, ctx).settings.language).toBe('auto')
+    expect(filterPortableSettings({ ...base, language: 'xx' as never }, ctx).settings.language).toBe('en')
     const legacy = { ...base } as Partial<Settings>
     delete legacy.language
-    expect(filterPortableSettings(legacy as Settings, ctx).settings.language).toBe('auto')
+    expect(filterPortableSettings(legacy as Settings, ctx).settings.language).toBe('en')
   })
 })
 
@@ -158,5 +164,66 @@ describe('主进程英文错误提示与导出/导入文案', () => {
     expect(settings.shellId).toBeNull()
     expect(warnings.length).toBeGreaterThan(0)
     expect(warnings.every((w) => /not available|does not exist/.test(w))).toBe(true)
+  })
+})
+
+describe('默认英文与其余用户提示本地化', () => {
+  it('DEFAULT_SETTINGS.language 为 en,auto 模式下显式跟随系统中文才出中文', () => {
+    expect(DEFAULT_SETTINGS.language).toBe('en')
+    expect(resolveAppLocale('auto')).toBe(resolveLocale('auto', systemLocaleTag()))
+    expect(resolveLocale('en', 'zh_CN.UTF-8')).toBe('en')
+  })
+
+  it('settingsStore 注入 getLocale=en 后,非法主题/语言报错为英文', () => {
+    const s = createSettingsStore(createMemoryPersistence({} as Settings), { getLocale: () => 'en' })
+    expect(() => s.update({ theme: 'blue' as never })).toThrow('Invalid theme value')
+    expect(() => s.update({ language: 'xx' as never })).toThrow('Invalid language setting')
+  })
+
+  it('mac 替换脚本的拷贝/替换失败原因按 locale 写入(脚本日志会直接展示给用户)', () => {
+    const input = { appPath: '/Applications/EasyOps.app', extractedAppPath: '/tmp/a/EasyOps.app', workDir: '/tmp/a', errorFile: '/tmp/err.log' }
+    const enScript = buildReplaceScript(input, 'en')
+    expect(enScript).toContain("fail 'Failed to copy the new version'")
+    expect(enScript).toContain("fail 'Failed to replace with the new version'")
+    const zhScript = buildReplaceScript(input, 'zh')
+    expect(zhScript).toContain("fail '拷贝新版本失败'")
+  })
+
+  it('WSL 无具体发行版列表时的默认名称支持中英文', async () => {
+    const probe = {
+      platform: 'win32',
+      env: {},
+      fileExists: async () => true,
+      which: async (cmd: string) => (cmd === 'wsl.exe' ? 'C:\\Windows\\System32\\wsl.exe' : null),
+      execVersion: async () => ''
+    }
+    const en = await detectShells(probe as never, 'en')
+    const wslEn = en.find((s) => s.id === 'wsl:default')
+    expect(wslEn?.name).toBe('WSL · Default distribution')
+    const zh = await detectShells(probe as never, 'zh')
+    expect(zh.find((s) => s.id === 'wsl:default')?.name).toBe('WSL · 默认发行版')
+  })
+})
+
+describe('其余用户提示工具的英文分支', () => {
+  it('aiContext 提示词按 locale 输出英文或中文模板', async () => {
+    const { buildAiPrompt } = await import('../../src/renderer/src/utils/aiContext')
+    const en = buildAiPrompt({ scriptName: 'deploy', scriptContent: 'echo ok', terminalTitle: 't1', output: 'err' }, 'en')
+    expect(en).toContain('Please analyze the cause')
+    expect(en).toContain('## Environment')
+    expect(en).not.toMatch(/[一-鿿]/)
+    expect(buildAiPrompt({ output: '' })).toContain('【环境】'.replace('【环境】', '【终端最近输出】'))
+  })
+
+  it('shellOverride 与批量删除确认文案支持英文', async () => {
+    const { buildShellOptions, buildOverrideOptions } = await import('../../src/renderer/src/settings/shellOverride')
+    const { buildBatchDeletePlan } = await import('../../src/renderer/src/utils/multiSelect')
+    const shells = [{ id: 'custom:/bin/zsh', name: 'zsh', path: '/bin/zsh', args: ['-i'], source: 'custom' as const }]
+    expect(buildShellOptions(shells, 'en')[0].label).toBe('Follow global default')
+    expect(buildShellOptions(shells, 'en')[1].label).toBe('zsh · Custom')
+    expect(buildOverrideOptions(shells, 'gone-id', 'en').at(-1)?.label).toContain('(unavailable)')
+
+    const plan = buildBatchDeletePlan([{ id: 's1', name: 'a' }], ['s1'], 'en')
+    expect(plan?.content).toBe('Delete 1 script? This action cannot be undone.')
   })
 })
