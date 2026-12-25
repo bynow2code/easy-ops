@@ -53,6 +53,9 @@ Get the installer for your platform from the [Releases](https://github.com/bynow
 
 ## FAQ
 
+**How do I switch the interface language?**
+The app starts in English by default. Go to **Settings → General → Language** and pick **中文** — it applies immediately and is saved. Choose **Auto** to follow your system locale (Chinese on Chinese systems, English elsewhere).
+
 **I hit Run, but the terminal stays quiet for a while?**
 An interactive shell loads your `~/.zshrc` / `~/.bashrc` on startup; with heavy things like nvm or oh-my-zsh, a cold start can take up to ~7 seconds — just give it a moment.
 
