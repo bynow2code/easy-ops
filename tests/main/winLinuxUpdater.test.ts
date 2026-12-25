@@ -113,8 +113,8 @@ describe('Linux 更新安装与重启', () => {
 
   it('先释放单实例锁再换文件,换文件后同步调 systemd-run 拉起新版本路径', () => {
     createWinLinuxUpdater(() => undefined).install()
-    expect(calls[0]).toBe('releaseSingleInstanceLock')
-    expect(calls[1]).toBe('install')
+    // 安装成功后才放锁(紧挨拉起之前),安装期间保持持锁防第二个实例启动
+    expect(calls).toEqual(['install', 'releaseSingleInstanceLock'])
 
     expect(execFileSync).toHaveBeenCalledTimes(1)
     expect(spawn).not.toHaveBeenCalled()
@@ -156,6 +156,7 @@ describe('Linux 更新安装与重启', () => {
 
     expect(execFileSync).not.toHaveBeenCalled()
     expect(spawn).not.toHaveBeenCalled()
+    expect(releaseSingleInstanceLock).not.toHaveBeenCalled()
   })
 
   it('systemd-run 失败时退回普通 detached 启动', () => {

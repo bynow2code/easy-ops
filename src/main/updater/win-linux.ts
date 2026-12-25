@@ -98,8 +98,6 @@ export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): Updat
       // Linux:不能让它自己 spawn(新进程继承本 unit 的 cgroup,应用退出时会被一起清掉)。
       // 这里只调公开的 install(false, false) 同步换文件并拿布尔结果,不触发它的 app.quit(),
       // 拉起新版本统一交给我们(见 linuxRelaunch.ts);调用方须确保已进入真正退出流程(will-quit)。
-      app.releaseSingleInstanceLock()
-
       let renamedTo: string | null = null
       const onRenamed = (filePath: string): void => {
         renamedTo = filePath
@@ -116,6 +114,9 @@ export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): Updat
       }
 
       if (!installed) return
+      // 安装真正成功、马上要拉起新版本时才放单实例锁:安装期间(dpkg/pkexec 可能几十秒)保持持锁,
+      // 避免旧进程已无窗口但未退完时用户再点图标起第二个实例并发写配置
+      app.releaseSingleInstanceLock()
       const appImage = process.env.APPIMAGE
       if (appImage) {
         // 同名原地覆盖(如用户把包改名为 EasyOps.AppImage,文件名不含 x.y.z)时 electron-updater

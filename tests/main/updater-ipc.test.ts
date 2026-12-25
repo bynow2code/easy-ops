@@ -38,12 +38,12 @@ vi.mock('electron', () => {
 })
 
 vi.mock('../../src/main/updater/mac', () => {
-  const macState = { consumeCalls: 0 }
+  const macState = { consumeCalls: 0, nextError: null as string | null }
   return {
     __macState: macState,
     consumeMacUpdateError: () => {
       macState.consumeCalls += 1
-      return null
+      return macState.nextError
     }
   }
 })
@@ -90,7 +90,7 @@ const updaterState = (updaterMock as unknown as {
     installImpl: (() => Promise<void>) | null
   }
 }).__updaterState
-const macState = (macMock as unknown as { __macState: { consumeCalls: number } }).__macState
+const macState = (macMock as unknown as { __macState: { consumeCalls: number; nextError: string | null } }).__macState
 
 let lastEvent: () => UpdateEvent | null
 
@@ -106,6 +106,7 @@ beforeEach(() => {
   updaterState.emitRef = null
   updaterState.installImpl = null
   macState.consumeCalls = 0
+  macState.nextError = null
   registerUpdaterIpc(() => null)
   lastEvent = mock.__handlers.get('update:lastEvent') as () => UpdateEvent | null
 })
@@ -198,8 +199,29 @@ describe('update:install 延后到窗口真正关闭后执行', () => {
     expect(updaterState.installCalls).toBe(1)
   })
 
-  it('非 macOS 平台启动不读取 mac 更新错误日志', () => {
-    expect(process.platform).not.toBe('darwin')
-    expect(macState.consumeCalls).toBe(0)
+  // 显式打桩 process.platform 再分别测两个分支:不能断言真实宿主平台非 darwin(否则 mac 本机 npm test 必红)
+  it('平台分流打桩验证:非 darwin 不读 mac 错误日志,darwin 消费并转成可回放 error 事件', () => {
+    const original = process.platform
+    try {
+      mock.__appState.listeners.clear()
+      mock.__handlers.clear()
+      macState.consumeCalls = 0
+      macState.nextError = '替换新版本失败'
+
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+      registerUpdaterIpc(() => null)
+      expect(macState.consumeCalls).toBe(0)
+      expect(mock.__handlers.get('update:lastEvent')!(null)).toBeNull()
+
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+      registerUpdaterIpc(() => null)
+      expect(macState.consumeCalls).toBe(1)
+      expect(mock.__handlers.get('update:lastEvent')!(null)).toEqual({
+        status: 'error',
+        message: '上次自动更新未完成:替换新版本失败,请重新检查更新,仍失败时请手动下载安装'
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { value: original, configurable: true })
+    }
   })
 })
