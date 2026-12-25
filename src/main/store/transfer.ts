@@ -174,7 +174,7 @@ export function filterPortableSettings(
   return {
     settings: {
       theme: source.theme === 'light' || source.theme === 'dark' || source.theme === 'system' ? source.theme : 'system',
-      language: isLanguagePreference(source.language) ? source.language : 'en',
+      language: isLanguagePreference(source.language) ? source.language : 'auto',
       shellId,
       customShells,
       // 字段缺失(旧版本导出的配置没有它)回落到默认打开,与 DEFAULT_SETTINGS 对齐;

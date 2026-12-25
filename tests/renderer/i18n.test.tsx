@@ -77,12 +77,12 @@ beforeEach(() => {
   installJsdomShims()
   window.localStorage.clear()
   document.documentElement.lang = 'en'
-  useI18nStore.setState({ language: 'en', systemLocale: undefined, locale: 'en' })
+  useI18nStore.setState({ language: 'auto', systemLocale: undefined, locale: 'en' })
 })
 
 afterEach(() => {
   cleanup()
-  useI18nStore.setState({ language: 'en', systemLocale: undefined, locale: 'en' })
+  useI18nStore.setState({ language: 'auto', systemLocale: undefined, locale: 'en' })
   window.localStorage.clear()
 })
 
@@ -212,12 +212,18 @@ describe('设置面板语言切换', () => {
   })
 })
 
-describe('产品默认英文(不受中文系统 locale 左右)', () => {
-  it('新配置 DEFAULT_SETTINGS(language=en) 在 zh_CN.UTF-8 系统下首屏也是英文且零汉字', async () => {
-    installMockApi(fullSettings(), 'zh_CN.UTF-8')
-    expect(DEFAULT_SETTINGS.language).toBe('en')
-    render(<App />)
+describe("默认 auto(中文系统中文、非中文英文兜底)", () => {
+  it('新配置默认 language=auto:中文系统首屏中文,非中文/C 系统首屏英文且零汉字', async () => {
+    expect(DEFAULT_SETTINGS.language).toBe('auto')
 
+    installMockApi(fullSettings(), 'zh_CN.UTF-8')
+    render(<App />)
+    await screen.findByText('设置')
+    expect(screen.getByPlaceholderText('搜索脚本')).toBeTruthy()
+    cleanup()
+
+    installMockApi(fullSettings(), 'C.UTF-8')
+    render(<App />)
     await screen.findByText('Settings')
     expect(screen.getByPlaceholderText('Search scripts')).toBeTruthy()
     expect(HAN.test(document.body.textContent ?? '')).toBe(false)

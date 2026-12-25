@@ -94,10 +94,10 @@ describe('主进程系统 locale 探测与环境变量优先级', () => {
 describe('设置 language 字段持久化与清洗', () => {
   it('缺省/脏值读盘回落 auto;update 合法值落盘,非法值抛错且不污染缓存', () => {
     const s = createSettingsStore(createMemoryPersistence<Settings>({ language: 'fr' } as unknown as Settings))
-    expect(s.get().language).toBe('en')
-    // 全新用户(无任何 language 落盘)默认就是英文,即便系统 locale 是中文也不变
+    expect(s.get().language).toBe('auto')
+    // 全新用户默认是 auto(跟随系统,非中文/未知环境回退英文)
     const fresh = createSettingsStore(createMemoryPersistence({} as Settings))
-    expect(fresh.get().language).toBe('en')
+    expect(fresh.get().language).toBe('auto')
 
     s.update({ language: 'en' })
     expect(s.get().language).toBe('en')
@@ -113,10 +113,10 @@ describe('设置 language 字段持久化与清洗', () => {
 
     expect(filterPortableSettings({ ...base, language: 'en' }, ctx).settings.language).toBe('en')
     expect(filterPortableSettings({ ...base, language: 'zh' }, ctx).settings.language).toBe('zh')
-    expect(filterPortableSettings({ ...base, language: 'xx' as never }, ctx).settings.language).toBe('en')
+    expect(filterPortableSettings({ ...base, language: 'xx' as never }, ctx).settings.language).toBe('auto')
     const legacy = { ...base } as Partial<Settings>
     delete legacy.language
-    expect(filterPortableSettings(legacy as Settings, ctx).settings.language).toBe('en')
+    expect(filterPortableSettings(legacy as Settings, ctx).settings.language).toBe('auto')
   })
 })
 
@@ -168,9 +168,12 @@ describe('主进程英文错误提示与导出/导入文案', () => {
 })
 
 describe('默认英文与其余用户提示本地化', () => {
-  it('DEFAULT_SETTINGS.language 为 en,auto 模式下显式跟随系统中文才出中文', () => {
-    expect(DEFAULT_SETTINGS.language).toBe('en')
+  it("DEFAULT_SETTINGS.language 为 auto,auto 跟随系统(中文→zh,非中文/C/未知→en)", () => {
+    expect(DEFAULT_SETTINGS.language).toBe('auto')
     expect(resolveAppLocale('auto')).toBe(resolveLocale('auto', systemLocaleTag()))
+    expect(resolveLocale('auto', 'zh_CN.UTF-8')).toBe('zh')
+    expect(resolveLocale('auto', 'C')).toBe('en')
+    expect(resolveLocale('auto', undefined)).toBe('en')
     expect(resolveLocale('en', 'zh_CN.UTF-8')).toBe('en')
   })
 

@@ -28,7 +28,7 @@ A real interactive terminal — scripts can read your input, and you can keep ty
 
 A collapsible web pane under the terminal, preset with DeepSeek and Doubao — or add any URL, internal tools included. Hit the AI icon on a card to drop the script and recent output straight into the composer. Each site keeps its own login session.
 
-English & Chinese UI (English by default; switch to Chinese or system locale in Settings) · one-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
+English & Chinese UI (Auto by default: Chinese on Chinese systems, English elsewhere; switchable in Settings) · one-click config backup · in-app updates · light and dark themes · macOS, Windows and Linux
 
 ## Download
 
@@ -54,7 +54,7 @@ Get the installer for your platform from the [Releases](https://github.com/bynow
 ## FAQ
 
 **How do I switch the interface language?**
-The app starts in English by default. Go to **Settings → General → Language** and pick **中文** — it applies immediately and is saved. Choose **Auto** to follow your system locale (Chinese on Chinese systems, English elsewhere).
+By default it is set to **Auto** — Chinese on Chinese system locales, English on non-Chinese or unset locales. Go to **Settings → General → Language** to pick **中文**, **English**, or **Auto** at any time; it applies immediately and is saved.
 
 **I hit Run, but the terminal stays quiet for a while?**
 An interactive shell loads your `~/.zshrc` / `~/.bashrc` on startup; with heavy things like nvm or oh-my-zsh, a cold start can take up to ~7 seconds — just give it a moment.

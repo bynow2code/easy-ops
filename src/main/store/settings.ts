@@ -18,7 +18,7 @@ import type { Persistence } from './persistence'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  language: 'en',
+  language: 'auto',
   shellId: null,
   customShells: [],
   checkUpdateOnLaunch: true,
@@ -89,7 +89,7 @@ export function createSettingsStore(
   let cache: Settings = {
     ...DEFAULT_SETTINGS,
     ...persisted,
-    language: isLanguagePreference(persisted.language) ? persisted.language : 'en',
+    language: isLanguagePreference(persisted.language) ? persisted.language : 'auto',
     collapsedGroupIds: sanitizeCollapsedIds(persisted.collapsedGroupIds),
     ...sanitizeWebPanelFields(persisted)
   }

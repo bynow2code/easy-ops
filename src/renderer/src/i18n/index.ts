@@ -25,8 +25,8 @@ interface I18nState {
 }
 
 export const useI18nStore = create<I18nState>(() => ({
-  // 产品默认就是英文;中文用户可在设置里选「中文」或「自动」(跟随系统中文 locale)
-  language: 'en',
+  // 默认 auto 跟随系统 locale:中文系统中文、非中文/C locale 英文;未拿到系统 locale 前兜底英文
+  language: 'auto',
   systemLocale: undefined,
   locale: 'en'
 }))
