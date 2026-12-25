@@ -7,6 +7,7 @@ import { useTheme } from '../theme/provider'
 import { useAppStore } from '../store/useAppStore'
 import { buildCustomShell } from '../settings/shellOverride'
 import { toUserMessage } from '../utils/toUserMessage'
+import { SETTINGS_CHANGED_EVENT } from '../utils/appEvents'
 
 interface AppInfo {
   version: string
@@ -123,6 +124,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       const settings = await window.api.settings.get()
       setMode(settings.theme)
       await loadAll()
+      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
     } catch (err) {
       message.error(toUserMessage(err))
     }

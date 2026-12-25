@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -21,28 +21,39 @@ afterEach(async () => {
 })
 
 describe('buildSourceCommand', () => {
-  it('用单引号包裹路径以容忍空格', () => {
-    expect(buildSourceCommand('/tmp/a b/c.sh')).toBe("source '/tmp/a b/c.sh'\n")
+  it('用 POSIX 点命令执行并用单引号包裹路径以容忍空格', () => {
+    expect(buildSourceCommand('/tmp/a b/c.sh')).toBe(". '/tmp/a b/c.sh'\n")
   })
 
   it('转义路径中的单引号', () => {
-    expect(buildSourceCommand("/tmp/it's.sh")).toBe("source '/tmp/it'\\''s.sh'\n")
+    expect(buildSourceCommand("/tmp/it's.sh")).toBe(". '/tmp/it'\\''s.sh'\n")
   })
 
   it('命令结尾带换行', () => {
     expect(buildSourceCommand('/tmp/a.sh').endsWith('\n')).toBe(true)
+  })
+
+  // 真实行为验证:/bin/sh(dash) 没有 source 内建,但 '.' 必须能把含空格/单引号路径的脚本跑出来
+  it.skipIf(process.platform === 'win32')('在 /bin/sh 下能真实执行含空格与单引号路径的脚本', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const scriptPath = path.join(dir, "子 目录's", 'run me.sh')
+    await mkdir(path.dirname(scriptPath))
+    await writeFile(scriptPath, 'echo POSIX_DOT_OK\n', 'utf8')
+
+    const out = execFileSync('/bin/sh', ['-c', buildSourceCommand(scriptPath)], { encoding: 'utf8' })
+    expect(out).toContain('POSIX_DOT_OK')
   })
 })
 
 describe('buildWslSourceCommand', () => {
   it('用 wslpath 命令替换换算 Windows 路径', () => {
     expect(buildWslSourceCommand('C:\\Users\\bynow\\AppData\\Local\\Temp\\easyops-1.sh')).toBe(
-      `source "$(wslpath 'C:\\Users\\bynow\\AppData\\Local\\Temp\\easyops-1.sh')"\n`
+      `. "$(wslpath 'C:\\Users\\bynow\\AppData\\Local\\Temp\\easyops-1.sh')"\n`
     )
   })
 
   it('转义 Windows 路径里的单引号', () => {
-    expect(buildWslSourceCommand("C:\\temp\\it's.sh")).toBe(`source "$(wslpath 'C:\\temp\\it'\\''s.sh')"\n`)
+    expect(buildWslSourceCommand("C:\\temp\\it's.sh")).toBe(`. "$(wslpath 'C:\\temp\\it'\\''s.sh')"\n`)
   })
 })
 

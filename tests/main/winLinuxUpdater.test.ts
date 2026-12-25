@@ -1,15 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 根因(2026-10-30 实测定性):electron-updater 在**自己退出前** spawn 新 AppImage,
-// 新进程继承同一个 systemd unit 的 cgroup;应用一退,unit inactive → KillMode=control-group
-// 清场,把新实例一起 SIGKILL。setsid(detached)只换 session,换不了 cgroup。
-// 所以 Linux 上必须:① 不让它 spawn(只换文件)② 由我们用 systemd-run 起独立 unit 拉起新版本。
+// Linux 更新由我们同步换文件后用 systemd-run 起独立 unit 拉起,不让 electron-updater 自己 spawn(同 cgroup 会被清场)。
+// 本轮修复(2026-12-25):改用公开的 install(false, false) 同步拿布尔结果;
+// 同名覆盖不发 appimage-filename-updated 时用 process.env.APPIMAGE,deb/rpm 用 app.getPath('exe') 拉起。
 
 const calls: string[] = []
-const quitAndInstall = vi.fn(() => {
+const installMock = vi.fn()
+const quitAndInstallMock = vi.fn(() => {
   calls.push('quitAndInstall')
-  // 真实实现里这一步会同步发 appimage-filename-updated
-  emit('appimage-filename-updated', '/home/arthur/Desktop/EasyOps-0.9.15-x86_64.AppImage')
 })
 const releaseSingleInstanceLock = vi.fn(() => {
   calls.push('releaseSingleInstanceLock')
@@ -21,22 +19,27 @@ const emit = (name: string, ...args: unknown[]): void => {
   for (const fn of handlers.get(name) ?? []) fn(...args)
 }
 
-// 拉起新版本必须**同步**发出:spawn 出去的 systemd-run 也在我们自己的 cgroup 里,
-// 可能没把请求交给 systemd 就被清场杀掉
 const execFileSync = vi.fn()
 const spawn = vi.fn(() => ({ on: () => undefined, unref: () => undefined }))
 
 vi.mock('node:child_process', () => ({
-  // vi.mock 的工厂会被提升到文件顶部执行,此刻外层 const 还处在 TDZ。
-  // 直接写 { execFileSync, spawn } 会抛「Cannot access before initialization」,
-  // 包一层箭头函数把读取推迟到真正被调用时(断言仍落在原来的 vi.fn 上)
   execFileSync: (...args: any[]) => (execFileSync as (...a: any[]) => unknown)(...args),
   spawn: (...args: any[]) => (spawn as (...a: any[]) => unknown)(...args)
 }))
 
+// 让 systemd-run 探测在所有宿主 OS 上都为 true(execFileSync 已 mock,不会真执行)
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...actual,
+    existsSync: (p: string) => (p === '/usr/bin/systemd-run' ? true : actual.existsSync(p))
+  }
+})
+
 vi.mock('electron', () => ({
   app: {
     isPackaged: true,
+    getPath: () => '/opt/EasyOps/easyops',
     releaseSingleInstanceLock: (...args: any[]) =>
       (releaseSingleInstanceLock as (...a: any[]) => unknown)(...args)
   }
@@ -55,8 +58,8 @@ vi.mock('electron-updater', () => {
     },
     checkForUpdates: async () => undefined,
     downloadUpdate: async () => undefined,
-    // 同上:工厂提升期 quitAndInstall 尚未初始化,必须延迟到调用时再读
-    quitAndInstall: () => quitAndInstall()
+    install: (...args: any[]) => installMock(...args),
+    quitAndInstall: () => quitAndInstallMock()
   }
   return { default: { autoUpdater }, autoUpdater }
 })
@@ -64,42 +67,95 @@ vi.mock('electron-updater', () => {
 import { autoUpdater } from 'electron-updater'
 import { createWinLinuxUpdater } from '../../src/main/updater/win-linux'
 
-const updater = autoUpdater as unknown as { autoRunAppAfterInstall: boolean }
+const updater = autoUpdater as unknown as { autoInstallOnAppQuit: boolean }
+const ORIGINAL_PLATFORM = process.platform
+const ORIGINAL_APPIMAGE = process.env.APPIMAGE
+const ORIGINAL_DBUS = process.env.DBUS_SESSION_BUS_ADDRESS
 
 beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+  process.env.APPIMAGE = '/home/arthur/Desktop/EasyOps-0.9.14-x86_64.AppImage'
+  process.env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/run/user/1000/bus'
+
   calls.length = 0
   handlers.clear()
-  quitAndInstall.mockClear()
+  quitAndInstallMock.mockClear()
   releaseSingleInstanceLock.mockClear()
   spawn.mockClear()
   execFileSync.mockClear()
+  installMock.mockReset()
+  installMock.mockImplementation(() => {
+    calls.push('install')
+    emit('appimage-filename-updated', '/home/arthur/Desktop/EasyOps-0.9.15-x86_64.AppImage')
+    return true
+  })
+})
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: ORIGINAL_PLATFORM, configurable: true })
+  if (ORIGINAL_APPIMAGE === undefined) delete process.env.APPIMAGE
+  else process.env.APPIMAGE = ORIGINAL_APPIMAGE
+  if (ORIGINAL_DBUS === undefined) delete process.env.DBUS_SESSION_BUS_ADDRESS
+  else process.env.DBUS_SESSION_BUS_ADDRESS = ORIGINAL_DBUS
 })
 
 describe('Linux 更新安装与重启', () => {
-  it('不让 electron-updater 自己拉起(否则新实例与我们同 cgroup,退出时被一起收走)', () => {
-    createWinLinuxUpdater(() => undefined).install()
-    expect(updater.autoRunAppAfterInstall).toBe(false)
+  it('不在正常关窗时静默安装更新(autoInstallOnAppQuit=false)', () => {
+    createWinLinuxUpdater(() => undefined)
+    expect(updater.autoInstallOnAppQuit).toBe(false)
   })
 
-  it('先释放单实例锁,再 quitAndInstall', () => {
+  it('只换文件不自己拉起:install(false, false),不调用会自拉起的 quitAndInstall', () => {
     createWinLinuxUpdater(() => undefined).install()
-    expect(calls).toEqual(['releaseSingleInstanceLock', 'quitAndInstall'])
+    expect(installMock).toHaveBeenCalledWith(false, false)
+    expect(quitAndInstallMock).not.toHaveBeenCalled()
   })
 
-  it('装完后同步调 systemd-run 起独立 unit(不能 spawn——它也在同一 cgroup 里)', () => {
+  it('先释放单实例锁再换文件,换文件后同步调 systemd-run 拉起新版本路径', () => {
     createWinLinuxUpdater(() => undefined).install()
+    expect(calls[0]).toBe('releaseSingleInstanceLock')
+    expect(calls[1]).toBe('install')
 
-    // 本机有 systemd-run 且有会话总线 → 应该走脱离 cgroup 的那条路
     expect(execFileSync).toHaveBeenCalledTimes(1)
     expect(spawn).not.toHaveBeenCalled()
-
     const [command, args] = execFileSync.mock.calls[0] as unknown as [string, string[]]
     expect(command).toBe('systemd-run')
-    expect(args.some((a) => a === '--user')).toBe(true)
-    expect(args.some((a) => a === '--collect')).toBe(true)
-    expect(args.some((a) => a === '--no-block')).toBe(true)
-    expect(args.some((a) => a.startsWith('--unit=easyops-relaunch-'))).toBe(true)
+    expect(args).toContain('--user')
+    expect(args).toContain('--collect')
+    expect(args).toContain('--no-block')
     expect(args[args.length - 1]).toBe('/home/arthur/Desktop/EasyOps-0.9.15-x86_64.AppImage')
+  })
+
+  // 规格反转(2026-12-25):旧测试把「不发 appimage-filename-updated」当「安装失败」。
+  // 实际 AppImageUpdater 同名原地覆盖(文件名不含 x.y.z,如 EasyOps.AppImage)时不发该事件却装成功并退出。
+  it('同名原地覆盖不发改名事件时:用 process.env.APPIMAGE 原路径拉起,不装完不重开', () => {
+    process.env.APPIMAGE = '/home/arthur/Desktop/EasyOps.AppImage'
+    installMock.mockImplementationOnce(() => true) // 不发 appimage-filename-updated
+
+    createWinLinuxUpdater(() => undefined).install()
+
+    expect(execFileSync).toHaveBeenCalledTimes(1)
+    const [, args] = execFileSync.mock.calls[0] as unknown as [string, string[]]
+    expect(args[args.length - 1]).toBe('/home/arthur/Desktop/EasyOps.AppImage')
+  })
+
+  it('deb/rpm 安装(无 APPIMAGE 环境变量):用当前二进制路径拉起,不再装完即退出', () => {
+    delete process.env.APPIMAGE
+    installMock.mockImplementationOnce(() => true)
+
+    createWinLinuxUpdater(() => undefined).install()
+
+    expect(execFileSync).toHaveBeenCalledTimes(1)
+    const [, args] = execFileSync.mock.calls[0] as unknown as [string, string[]]
+    expect(args[args.length - 1]).toBe('/opt/EasyOps/easyops')
+  })
+
+  it('安装失败(install 返回 false)时什么都不拉起,不启动旧版本', () => {
+    installMock.mockImplementationOnce(() => false)
+    createWinLinuxUpdater(() => undefined).install()
+
+    expect(execFileSync).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
   })
 
   it('systemd-run 失败时退回普通 detached 启动', () => {
@@ -112,15 +168,5 @@ describe('Linux 更新安装与重启', () => {
     const [command, , options] = spawn.mock.calls[0] as unknown as [string, string[], { detached: boolean }]
     expect(command).toBe('/home/arthur/Desktop/EasyOps-0.9.15-x86_64.AppImage')
     expect(options.detached).toBe(true)
-  })
-
-  it('没换成新文件(安装失败)时什么都不拉起 —— 否则会起第二个旧版本实例', () => {
-    quitAndInstall.mockImplementationOnce(() => {
-      calls.push('quitAndInstall')
-      // 不发 appimage-filename-updated
-    })
-    createWinLinuxUpdater(() => undefined).install()
-    expect(execFileSync).not.toHaveBeenCalled()
-    expect(spawn).not.toHaveBeenCalled()
   })
 })

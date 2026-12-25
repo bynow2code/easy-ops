@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import * as os from 'node:os'
 import { resolveAppIcon } from './appIcon'
 import { registerIpc } from './ipc'
@@ -121,6 +121,9 @@ if (!gotLock) {
     })
     .catch((err: unknown) => {
       console.error('[EasyOps] 主进程启动失败:', err)
+      // 启动失败必须报错并退出:否则进程会变成无窗口却持着单实例锁的僵尸,之后每次点图标都秒退
+      dialog.showErrorBox('EasyOps 启动失败', err instanceof Error ? err.message : String(err))
+      app.quit()
     })
 
   /**
@@ -136,9 +139,8 @@ if (!gotLock) {
     })
   })
 
-  app.on('before-quit', () => {
-    void ptyManagerRef?.disposeAll()
-  })
+  // 终端回收统一放 win.on('closed'):不能放 before-quit —— before-quit 早于渲染层 beforeunload,
+  // 用户若在「未保存改动」确认框里取消退出,终端已被提前杀掉。
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

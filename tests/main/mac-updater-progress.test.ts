@@ -25,7 +25,8 @@ vi.mock('electron', () => ({
   app: {
     isPackaged: true,
     getVersion: () => '0.0.1',
-    getAppPath: () => '/Applications/EasyOps.app/Contents/Resources/app.asar'
+    getAppPath: () => '/Applications/EasyOps.app/Contents/Resources/app.asar',
+    getPath: () => '/tmp'
   },
   shell: { openExternal: vi.fn(async () => undefined) }
 }))
@@ -60,9 +61,10 @@ vi.mock('node:child_process', () => ({
 
 import { createMacUpdater } from '../../src/main/updater/mac'
 
-const ZIP_X64 = 'https://example.test/EasyOps-x64.zip'
-const ZIP_ARM64 = 'https://example.test/EasyOps-arm64.zip'
-const MANIFEST_URL = 'https://example.test/latest-mac.yml'
+// 与 mac.ts 现行地址拼装规则一致:非 API 的 latest-mac.yml + releases/download/v<版本>/<文件>
+const MANIFEST_URL = 'https://github.com/bynow2code/easy-ops/releases/latest/download/latest-mac.yml'
+const ZIP_X64 = 'https://github.com/bynow2code/easy-ops/releases/download/v9.9.9/EasyOps-9.9.9-x64.zip'
+const ZIP_ARM64 = 'https://github.com/bynow2code/easy-ops/releases/download/v9.9.9/EasyOps-9.9.9-arm64.zip'
 
 function streamedResponse(bytes: Buffer, chunkSize: number): Response {
   const body = new ReadableStream<Uint8Array>({
@@ -82,20 +84,6 @@ function setupFetch(): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
-      if (url.includes('/releases/latest')) {
-        return new Response(
-          JSON.stringify({
-            tag_name: 'v9.9.9',
-            html_url: 'https://github.com/bynow2code/easy-ops/releases/tag/v9.9.9',
-            assets: [
-              { name: 'EasyOps-9.9.9-x64.zip', browser_download_url: ZIP_X64 },
-              { name: 'EasyOps-9.9.9-arm64.zip', browser_download_url: ZIP_ARM64 },
-              { name: 'latest-mac.yml', browser_download_url: MANIFEST_URL }
-            ]
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } }
-        )
-      }
       if (url === MANIFEST_URL) {
         return new Response(manifestText, { status: 200 })
       }

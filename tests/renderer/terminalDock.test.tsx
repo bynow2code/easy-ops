@@ -116,8 +116,8 @@ function scrollListTo(list: HTMLDivElement, value: number): void {
 beforeEach(() => {
   installJsdomShims()
   useTerminalStore.setState({ sessions: [], activeRunId: null, maximizedRunId: null })
-  // 脚本store 也被「复制上下文问 AI」读取,不清会让上一个用例的脚本串进来
-  useAppStore.setState({ scripts: [] })
+  // 脚本store 也被「复制上下文问 AI」读取,不清会让上一个用例的脚本/草稿串进来
+  useAppStore.setState({ scripts: [], contentDrafts: {} })
 })
 
 afterEach(() => {
@@ -620,6 +620,24 @@ describe('复制上下文问 AI', () => {
     expect(opened).toHaveBeenCalledTimes(1)
 
     window.removeEventListener(WEB_PANEL_OPEN_EVENT, opened)
+  })
+
+  it('有未保存草稿时,问 AI 带上草稿内容而不是旧的落盘内容', async () => {
+    const api = setupApi()
+    useTerminalStore.setState({
+      sessions: [session('r1', 'deploy #1')],
+      activeRunId: 'r1',
+      maximizedRunId: null
+    })
+    useAppStore.setState({ scripts: [script()], contentDrafts: { 's-r1': 'echo unsaved-draft-fix' } })
+
+    renderDockInApp()
+    fireEvent.click(screen.getByLabelText('问 AI:deploy #1'))
+
+    await waitFor(() => expect(api.clipboard.writeText).toHaveBeenCalledTimes(1))
+    const text = api.clipboard.writeText.mock.calls[0][0] as string
+    expect(text).toContain('echo unsaved-draft-fix')
+    expect(text).not.toContain('echo hi')
   })
 
   it('脚本找不到时只带终端输出,不会产出半个空串', async () => {

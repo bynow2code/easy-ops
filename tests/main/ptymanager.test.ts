@@ -84,7 +84,7 @@ describe('启动会话', () => {
     expect(second.title).toBe('启动服务 (2)')
   })
 
-  it('等 shell 打印提示符后再写入 source 命令,避免 tty 双重回显', async () => {
+  it('等 shell 打印提示符后再写入执行命令,避免 tty 双重回显', async () => {
     const shellUsed: string[] = []
     const capturingSpawn: PtySpawnFn = (file, args, options) => {
       shellUsed.push(file, ...args)
@@ -112,7 +112,7 @@ describe('启动会话', () => {
     pty.emitData('arthur@arthur-PC')
     expect(pty.written).toHaveLength(0)
     pty.emitData(':~$ ')
-    expect(pty.written).toEqual([`source '/tmp/easyops-test/easyops-${runId}.sh'\n`])
+    expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`])
   })
 
   it('shell 迟迟不打印提示符时超时兜底注入', async () => {
@@ -123,7 +123,7 @@ describe('启动会话', () => {
       expect(pty.written).toHaveLength(0)
 
       vi.advanceTimersByTime(3000)
-      expect(pty.written).toEqual([`source '/tmp/easyops-test/easyops-${runId}.sh'\n`])
+      expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`])
     } finally {
       vi.useRealTimers()
     }

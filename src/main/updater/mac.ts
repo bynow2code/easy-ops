@@ -1,7 +1,7 @@
 import { app, shell } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, readFileSync } from 'node:fs'
+import { createReadStream, createWriteStream, readFileSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -19,14 +19,22 @@ const FETCH_TIMEOUT_MS = 15_000
 /** zip 下载的空闲超时:整体时限在慢速网络下不可行,只惩罚「长时间一个字节都不来」的死连接 */
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000
 
-/** mac 自研替换脚本的失败现场落点;注册 updater IPC 时消费并转为可回放的 error 事件 */
-export const MAC_UPDATE_ERROR_FILE = path.join(os.tmpdir(), 'easyops-update-error.log')
+/** mac 自研替换脚本的失败现场落点:放每用户私有的 userData,不放多用户共享的 /tmp */
+function errorFilePath(): string {
+  return path.join(app.getPath('userData'), 'easyops-update-error.log')
+}
 
 /** 读取并清除上次自动替换脚本写入的错误现场;无则返回 null */
 export function consumeMacUpdateError(): string | null {
+  const filePath = errorFilePath()
   try {
-    const text = readFileSync(MAC_UPDATE_ERROR_FILE, 'utf8').trim()
-    fs.rm(MAC_UPDATE_ERROR_FILE, { force: true }).catch(() => undefined)
+    const text = readFileSync(filePath, 'utf8').trim()
+    try {
+      // 读走后立即清空内容而不是异步删除:同步生效、不留竞态,下次读到空串即不再重复提示
+      writeFileSync(filePath, '', 'utf8')
+    } catch {
+      // 清空失败不影响本次提示
+    }
     return text.length > 0 ? text : null
   } catch {
     return null
@@ -43,32 +51,39 @@ function sha512File(filePath: string): Promise<string> {
   })
 }
 
-interface ReleaseAsset {
-  name: string
-  browser_download_url: string
-}
-
 interface Release {
-  tag: string
+  version: string
   htmlUrl: string
-  assets: ReleaseAsset[]
+  assets: { name: string; browser_download_url: string }[]
+  checksums: Record<string, string>
 }
 
+/**
+ * 直接拉取非预发布最新版的 latest-mac.yml(与 electron-updater 同一份清单)。
+ * 不走 api.github.com:未认证 API 限流只有 60 次/小时/IP,共享出口 IP 很容易吃到 403;
+ * 静态 download 地址无此限流,且一份清单同时带版本号与各 zip 的 sha512,不用二次拉清单。
+ * /releases/latest 与 /releases/latest/download 同样只指向非预发布版,语义与旧 API 一致。
+ */
 async function fetchLatestRelease(): Promise<Release> {
-  const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'EasyOps' },
+  const manifestUrl = `https://github.com/${REPO}/releases/latest/download/latest-mac.yml`
+  const response = await fetch(manifestUrl, {
+    redirect: 'follow',
+    headers: { 'User-Agent': 'EasyOps' },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
   })
   if (!response.ok) throw new Error(`获取最新版本失败:HTTP ${response.status}`)
-  const json = (await response.json()) as {
-    tag_name?: string
-    html_url?: string
-    assets?: ReleaseAsset[]
-  }
+  const yml = await response.text()
+  const version = yml.match(/^version:\s*['"]?([^'"\s]+)['"]?\s*$/m)?.[1] ?? ''
+  if (!version) throw new Error('更新清单中未找到版本号')
+  const checksums = parseLatestMacChecksums(yml)
   return {
-    tag: json.tag_name ?? '',
-    htmlUrl: json.html_url ?? `https://github.com/${REPO}/releases/latest`,
-    assets: json.assets ?? []
+    version,
+    htmlUrl: `https://github.com/${REPO}/releases/tag/v${version}`,
+    assets: Object.keys(checksums).map((name) => ({
+      name,
+      browser_download_url: `https://github.com/${REPO}/releases/download/v${version}/${name}`
+    })),
+    checksums
   }
 }
 
@@ -118,6 +133,9 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
   return {
     async check() {
+      // 每次检查先清旧候选:即使本次检查已最新或失败,也不能留着上一轮可下载/可安装的旧包
+      pendingRelease = null
+      extractedAppPath = null
       if (!app.isPackaged) {
         emit({ status: 'error', message: '开发模式不支持检查更新' })
         return
@@ -125,17 +143,13 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
       emit({ status: 'checking' })
       try {
         const release = await fetchLatestRelease()
-        if (!release.tag) {
-          emit({ status: 'error', message: '未获取到版本标签' })
-          return
-        }
         const current = app.getVersion()
-        if (compareVersions(current, release.tag) >= 0) {
+        if (compareVersions(current, release.version) >= 0) {
           emit({ status: 'not-available' })
           return
         }
         pendingRelease = release
-        emit({ status: 'available', version: release.tag.replace(/^v/i, '') })
+        emit({ status: 'available', version: release.version })
       } catch (err) {
         emit({ status: 'error', message: err instanceof Error ? err.message : String(err) })
       }
@@ -162,11 +176,10 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         return
       }
 
-      // electron-updater 的清单里有各资产的 sha512;mac 自研链路没有代码签名与 updater 内建校验,
-      // 必须借它做完整性校验 —— 下载器只保证传输,不保证内容
-      const manifestAsset = pendingRelease.assets.find((a) => a.name === 'latest-mac.yml')
-      if (!manifestAsset) {
-        emit({ status: 'error', message: '更新清单缺失,无法校验更新包完整性,已打开下载页面,请手动安装' })
+      // check 阶段已拉取并缓存 latest-mac.yml 的 sha512;mac 无代码签名,下载完成后必须按它校验完整性
+      const expectedSha512 = pendingRelease.checksums[asset.name]
+      if (!expectedSha512) {
+        emit({ status: 'error', message: `更新清单中没有 ${asset.name} 的校验值,已打开下载页面,请手动安装` })
         await openReleasePage(pendingRelease.htmlUrl)
         return
       }
@@ -177,19 +190,6 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         await cleanupStaleWorkDirs()
         workDir = await fs.mkdtemp(path.join(os.tmpdir(), WORK_DIR_PREFIX))
         const zipPath = path.join(workDir, asset.name)
-        const manifestPath = path.join(workDir, 'latest-mac.yml')
-
-        const manifestResponse = await fetch(manifestAsset.browser_download_url, {
-          redirect: 'follow',
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-        })
-        if (!manifestResponse.ok || !manifestResponse.body) {
-          throw new Error(`下载更新清单失败:HTTP ${manifestResponse.status}`)
-        }
-        await pipeline(Readable.fromWeb(manifestResponse.body as never), createWriteStream(manifestPath))
-        const checksums = parseLatestMacChecksums(await fs.readFile(manifestPath, 'utf8'))
-        const expectedSha512 = checksums[asset.name]
-        if (!expectedSha512) throw new Error(`更新清单中没有 ${asset.name} 的校验值`)
 
         // 空闲超时:每收到一个 chunk 就重置计时器,超过阈值一个字节都不来视为死连接,
         // abort 整条流。不能套整体超时 —— 100MB 的包在慢速网络下要下好几分钟
@@ -257,7 +257,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         if (!appBundle) throw new Error('更新包中未找到 .app')
         extractedAppPath = path.join(extractDir, appBundle)
 
-        emit({ status: 'downloaded', version: pendingRelease.tag.replace(/^v/i, '') })
+        emit({ status: 'downloaded', version: pendingRelease.version })
       } catch (err) {
         emit({ status: 'error', message: err instanceof Error ? err.message : String(err) })
         await openReleasePage(pendingRelease.htmlUrl)
@@ -303,16 +303,19 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
           }
 
           // 先清掉旧的失败现场,避免下次启动把上一次的错误当成这次的
-          await fs.rm(MAC_UPDATE_ERROR_FILE, { force: true }).catch(() => undefined)
+          await fs.rm(errorFilePath(), { force: true }).catch(() => undefined)
 
           const script = buildReplaceScript({
             appPath,
             extractedAppPath,
             workDir,
-            errorFile: MAC_UPDATE_ERROR_FILE
+            errorFile: errorFilePath()
           })
-          const scriptPath = path.join(os.tmpdir(), `easyops-replace-${Date.now()}.sh`)
-          await fs.writeFile(scriptPath, script, { mode: 0o755 })
+          // mkdtemp 建 0700 随机私有目录 + 'wx' 独占写入 + 0o700 权限:
+          // 多用户共享 /tmp 下别人无法预置同名文件/符号链接或调包脚本内容(与 runner.ts 同一思路)
+          const replaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'easyops-replace-'))
+          const scriptPath = path.join(replaceDir, 'replace.sh')
+          await fs.writeFile(scriptPath, script, { mode: 0o700, flag: 'wx' })
 
           const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
           child.unref()

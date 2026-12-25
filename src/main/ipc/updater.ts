@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { createUpdater, type Updater, type UpdateEvent } from '../updater'
 import { consumeMacUpdateError } from '../updater/mac'
@@ -37,15 +37,34 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
 
   const updater = createUpdater(emit)
 
-  // mac 自研替换脚本在 app 退出后才运行,失败无处上报 —— 它把原因写进固定错误文件,
-  // 这里在启动时消费并转为可回放的 error 事件:设置面板挂载回放时用户能看到上次失败的原因
-  const lastInstallError = consumeMacUpdateError()
-  if (lastInstallError) {
-    emit({
-      status: 'error',
-      message: `上次自动更新未完成:${lastInstallError},请重新检查更新,仍失败时请手动下载安装`
-    })
+  // mac 自研替换脚本在 app 退出后才运行,失败无处上报 —— 它把原因写进错误文件,
+  // 这里在启动时消费并转为可回放的 error 事件(仅 mac 产物,别在其他平台去读删临时目录同名文件)
+  if (process.platform === 'darwin') {
+    const lastInstallError = consumeMacUpdateError()
+    if (lastInstallError) {
+      emit({
+        status: 'error',
+        message: `上次自动更新未完成:${lastInstallError},请重新检查更新,仍失败时请手动下载安装`
+      })
+    }
   }
+
+  // 「重启并安装」先走正常 app.quit(),由未保存草稿守卫决定保存/放弃/取消;
+  // 只有全部窗口真正关闭(will-quit,不会被 beforeunload 再拦下)后才执行安装,
+  // 避免用户点「取消」时安装器/新版本已经被提前拉起来、或出现两个实例同时写配置
+  let installOnQuit = false
+  let installStarted = false
+
+  app.on('will-quit', () => {
+    if (!installOnQuit || installStarted) return
+    installStarted = true
+    installOnQuit = false
+    try {
+      updater.install()
+    } catch (err) {
+      console.error('[EasyOps] 退出时安装更新失败:', err)
+    }
+  })
 
   ipcMain.handle('update:check', async () => {
     await updater.check()
@@ -56,7 +75,12 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
   })
 
   ipcMain.handle('update:install', () => {
-    updater.install()
+    installOnQuit = true
+    app.quit()
+  })
+
+  ipcMain.handle('update:cancelInstall', () => {
+    installOnQuit = false
   })
 
   ipcMain.handle('update:lastEvent', (): UpdateEvent | null => lastEvent)

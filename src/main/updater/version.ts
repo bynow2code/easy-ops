@@ -54,7 +54,8 @@ export function buildReplaceScript(input: {
     'WAITED=0',
     `while pgrep -f ${q(appPath)} > /dev/null 2>&1; do`,
     '  WAITED=$((WAITED + 1))',
-    `  if [ "$WAITED" -ge 60 ]; then fail '等待应用退出超时(60 秒)'; fi`,
+    // 超时说明用户在退出确认框里取消了退出:静默收工,不写错误文件污染下次启动提示
+    `  if [ "$WAITED" -ge 60 ]; then exit 0; fi`,
     '  sleep 1',
     'done',
     `ditto ${q(extractedAppPath)} ${q(staged)} || fail '拷贝新版本失败'`,
@@ -63,8 +64,9 @@ export function buildReplaceScript(input: {
     `xattr -dr com.apple.quarantine ${q(appPath)} 2>/dev/null || true`,
     `open ${q(appPath)}`,
     `rm -rf ${q(workDir)}`,
-    // 清理脚本自身,不留 easyops-replace-*.sh 残留在 /tmp($0 是脚本自己的路径)
-    `rm -f "$0"`
+    // 清理脚本自身与其所在的 mkdtemp 私有空目录($0 是脚本自己的路径;rmdir 只删空目录)
+    `rm -f "$0"`,
+    `rmdir "$(dirname "$0")" 2>/dev/null || true`
   ].join('\n')
 }
 

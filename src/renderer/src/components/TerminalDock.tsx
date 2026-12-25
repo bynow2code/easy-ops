@@ -200,7 +200,10 @@ export function TerminalDock(): JSX.Element {
 
     const prompt = buildAiPrompt({
       scriptName: script?.name,
-      scriptContent: script?.content,
+      // 与执行同一口径:优先带编辑器里正在看的草稿,别拿旧落盘版本误导分析
+      scriptContent: session
+        ? (useAppStore.getState().contentDrafts[session.scriptId] ?? script?.content)
+        : script?.content,
       terminalTitle: session?.title,
       output
     })

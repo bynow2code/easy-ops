@@ -19,7 +19,7 @@ import {
 } from '../../../shared/webPanel'
 import { Splitter } from './Splitter'
 import { WebPanelSiteModal } from './WebPanelSiteModal'
-import { WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
+import { SETTINGS_CHANGED_EVENT, WEB_PANEL_OPEN_EVENT, type WebPanelOpenDetail } from '../utils/appEvents'
 import { fillAfterLoad } from '../utils/fillComposer'
 import { useTerminalStore } from '../store/useTerminalStore'
 
@@ -135,25 +135,34 @@ export function WebPanel(): JSX.Element | null {
   const lastWrittenRef = useRef<string | null>(null)
 
   useEffect(() => {
-    window.api.settings
-      .get()
-      .then((settings) => {
-        setSites(settings.webPanelSites)
-        setSiteId(resolveWebPanelSite(settings.webPanelSites, settings.webPanelSiteId)?.id ?? '')
-        setOpen(settings.webPanelOpen)
-        setEverOpened(settings.webPanelOpen)
-        setRatio(settings.webPanelRatio)
-        lastWrittenRef.current = `${settings.webPanelOpen}|${settings.webPanelRatio}`
-        setLoaded(true)
-      })
-      .catch((err) => {
-        // 读失败按"面板收起 + 预设站点"降级,不阻塞终端区渲染(与 Workspace 同策略)
-        console.error('[WebPanel] 面板设置读取失败,使用默认值:', err)
-        setSites(defaultWebPanelSites())
-        setSiteId('deepseek')
-        lastWrittenRef.current = `false|${DEFAULT_WEB_PANEL_RATIO}`
-        setLoaded(true)
-      })
+    const load = (): void => {
+      window.api.settings
+        .get()
+        .then((settings) => {
+          setSites(settings.webPanelSites)
+          setSiteId(resolveWebPanelSite(settings.webPanelSites, settings.webPanelSiteId)?.id ?? '')
+          setOpen(settings.webPanelOpen)
+          // everOpened 只增不减:导入后同步设置也不能把已挂载的 webview 卸载掉丢掉对话
+          setEverOpened((prev) => prev || settings.webPanelOpen)
+          setRatio(settings.webPanelRatio)
+          lastWrittenRef.current = `${settings.webPanelOpen}|${settings.webPanelRatio}`
+          setLoaded(true)
+        })
+        .catch((err) => {
+          // 读失败按"面板收起 + 预设站点"降级,不阻塞终端区渲染(与 Workspace 同策略)
+          console.error('[WebPanel] 面板设置读取失败,使用默认值:', err)
+          if (lastWrittenRef.current === null) {
+            setSites(defaultWebPanelSites())
+            setSiteId('deepseek')
+            lastWrittenRef.current = `false|${DEFAULT_WEB_PANEL_RATIO}`
+            setLoaded(true)
+          }
+        })
+    }
+    load()
+    // 导入配置后重拉站点与比例,并用读到的值推进 lastWrittenRef,避免防抖把旧值写回覆盖导入结果
+    window.addEventListener(SETTINGS_CHANGED_EVENT, load)
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, load)
   }, [])
 
   // 终端卡片「复制上下文问 AI」:带上文本时顺手填进输入框,不带就只展开(旧行为)。

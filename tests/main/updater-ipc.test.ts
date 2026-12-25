@@ -1,11 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateEvent } from '../../src/main/updater'
 
-// 主进程模块依赖 electron 与真实网络,这里只验证「事件回放」这条判据链,两者都用可控桩替代
+// 主进程模块依赖 electron 与真实网络,这里用可控桩替代。mock 工厂不引用顶层 import 标识符(避免提升 TDZ)。
 vi.mock('electron', () => {
   const handlers = new Map<string, (...args: any[]) => any>()
+  const appState = {
+    quitCalls: 0,
+    listeners: new Map<string, (() => void)[]>(),
+    emitApp(name: string) {
+      for (const fn of appState.listeners.get(name) ?? []) fn()
+    }
+  }
   return {
     __handlers: handlers,
+    __appState: appState,
+    app: {
+      quit: () => {
+        appState.quitCalls += 1
+      },
+      on: (name: string, fn: () => void) => {
+        appState.listeners.set(name, [...(appState.listeners.get(name) ?? []), fn])
+      }
+    },
     ipcMain: {
       handle: (channel: string, fn: (...args: any[]) => any) => {
         handlers.set(channel, fn)
@@ -14,33 +30,65 @@ vi.mock('electron', () => {
   }
 })
 
-let emitRef: ((event: UpdateEvent) => void) | null = null
-
-vi.mock('../../src/main/updater', () => ({
-  createUpdater: (emit: (event: UpdateEvent) => void) => {
-    emitRef = emit
-    return {
-      check: async () => undefined,
-      download: async () => undefined,
-      install: () => undefined
+vi.mock('../../src/main/updater/mac', () => {
+  const macState = { consumeCalls: 0 }
+  return {
+    __macState: macState,
+    consumeMacUpdateError: () => {
+      macState.consumeCalls += 1
+      return null
     }
   }
-}))
+})
+
+vi.mock('../../src/main/updater', () => {
+  const state = { installCalls: 0, emitRef: null as null | ((event: UpdateEvent) => void) }
+  return {
+    __updaterState: state,
+    createUpdater: (emit: (event: UpdateEvent) => void) => {
+      state.emitRef = emit
+      return {
+        check: async () => undefined,
+        download: async () => undefined,
+        install: () => {
+          state.installCalls += 1
+        }
+      }
+    }
+  }
+})
 
 import * as electronMock from 'electron'
+import * as updaterMock from '../../src/main/updater'
+import * as macMock from '../../src/main/updater/mac'
 import { isReplayableUpdateEvent, registerUpdaterIpc } from '../../src/main/ipc/updater'
 
-const mock = electronMock as unknown as { __handlers: Map<string, (...args: any[]) => any> }
+const mock = electronMock as unknown as {
+  __handlers: Map<string, (...args: any[]) => any>
+  __appState: {
+    quitCalls: number
+    listeners: Map<string, (() => void)[]>
+    emitApp: (name: string) => void
+  }
+}
+const updaterState = (updaterMock as unknown as {
+  __updaterState: { installCalls: number; emitRef: ((e: UpdateEvent) => void) | null }
+}).__updaterState
+const macState = (macMock as unknown as { __macState: { consumeCalls: number } }).__macState
 
 let lastEvent: () => UpdateEvent | null
 
 function emit(event: UpdateEvent): void {
-  emitRef!(event)
+  updaterState.emitRef!(event)
 }
 
 beforeEach(() => {
   mock.__handlers.clear()
-  emitRef = null
+  mock.__appState.quitCalls = 0
+  mock.__appState.listeners.clear()
+  updaterState.installCalls = 0
+  updaterState.emitRef = null
+  macState.consumeCalls = 0
   registerUpdaterIpc(() => null)
   lastEvent = mock.__handlers.get('update:lastEvent') as () => UpdateEvent | null
 })
@@ -77,7 +125,6 @@ describe('update:lastEvent', () => {
     emit({ status: 'available', version: '0.9.0' })
     expect(lastEvent()).toEqual({ status: 'available', version: '0.9.0' })
 
-    // 结论之后到达的瞬态进度不应把缓存打回旧值
     emit({ status: 'downloading', percent: 10 })
     expect(lastEvent()).toEqual({ status: 'available', version: '0.9.0' })
 
@@ -89,5 +136,37 @@ describe('update:lastEvent', () => {
     emit({ status: 'checking' })
     emit({ status: 'error', message: '获取最新版本失败:HTTP 403' })
     expect(lastEvent()).toEqual({ status: 'error', message: '获取最新版本失败:HTTP 403' })
+  })
+})
+
+describe('update:install 延后到窗口真正关闭后执行', () => {
+  it('点「重启并安装」只触发退出申请,安装动作本身不在此时执行', async () => {
+    await mock.__handlers.get('update:install')!(null)
+    expect(mock.__appState.quitCalls).toBe(1)
+    expect(updaterState.installCalls).toBe(0)
+  })
+
+  it('被草稿弹窗取消退出时:渲染层撤销待安装,之后退出不会偷偷装更新', async () => {
+    await mock.__handlers.get('update:install')!(null)
+    // beforeunload 被拦截,app.quit 被取消(不触发 will-quit);用户点「取消」
+    await mock.__handlers.get('update:cancelInstall')!(null)
+
+    // 之后用户改主意自己正常退出窗口
+    mock.__appState.emitApp('will-quit')
+    expect(updaterState.installCalls).toBe(0)
+  })
+
+  it('用户确认保存/放弃后真正退出:will-quit 时执行安装且只执行一次', async () => {
+    await mock.__handlers.get('update:install')!(null)
+    mock.__appState.emitApp('will-quit')
+    expect(updaterState.installCalls).toBe(1)
+
+    mock.__appState.emitApp('will-quit')
+    expect(updaterState.installCalls).toBe(1)
+  })
+
+  it('非 macOS 平台启动不读取 mac 更新错误日志', () => {
+    expect(process.platform).not.toBe('darwin')
+    expect(macState.consumeCalls).toBe(0)
   })
 })

@@ -23,6 +23,7 @@ import { useAppStore } from './store/useAppStore'
 import { useTerminalStore } from './store/useTerminalStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
+import { SETTINGS_CHANGED_EVENT } from './utils/appEvents'
 
 /**
  * 自绘顶栏(window 拖拽区)的右键处理器。
@@ -406,20 +407,28 @@ function Workspace(): JSX.Element {
   const lastWrittenRef = useRef<string | null>(null)
 
   useEffect(() => {
-    // 读失败按默认布局处理,不阻塞工作区渲染(与 Sidebar 折叠态读失败的降级策略一致)
-    window.api.settings
-      .get()
-      .then((s) => {
-        setMainRatio(s.mainSplitRatio)
-        setDetailRatio(s.detailSplitRatio)
-        lastWrittenRef.current = `${s.mainSplitRatio}|${s.detailSplitRatio}`
-        setLoaded(true)
-      })
-      .catch((err) => {
-        console.error('[App] 设置读取失败,使用默认布局:', err)
-        lastWrittenRef.current = `${DEFAULT_MAIN_SPLIT_RATIO}|${DEFAULT_DETAIL_SPLIT_RATIO}`
-        setLoaded(true)
-      })
+    const load = (): void => {
+      // 读失败按默认布局处理,不阻塞工作区渲染(与 Sidebar 折叠态读失败的降级策略一致)
+      window.api.settings
+        .get()
+        .then((s) => {
+          setMainRatio(s.mainSplitRatio)
+          setDetailRatio(s.detailSplitRatio)
+          lastWrittenRef.current = `${s.mainSplitRatio}|${s.detailSplitRatio}`
+          setLoaded(true)
+        })
+        .catch((err) => {
+          console.error('[App] 设置读取失败,使用默认布局:', err)
+          if (lastWrittenRef.current === null) {
+            lastWrittenRef.current = `${DEFAULT_MAIN_SPLIT_RATIO}|${DEFAULT_DETAIL_SPLIT_RATIO}`
+            setLoaded(true)
+          }
+        })
+    }
+    load()
+    // 导入配置后同步新分栏比例并推进基线,避免之后拖动把旧比例写回覆盖导入结果
+    window.addEventListener(SETTINGS_CHANGED_EVENT, load)
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, load)
   }, [])
 
   // 比例落盘防抖 300ms:拖动过程中不必每帧写一次设置,

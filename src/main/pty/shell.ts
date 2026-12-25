@@ -1,7 +1,5 @@
-import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs/promises'
-import * as os from 'node:os'
 import * as path from 'node:path'
 import { execFile } from 'node:child_process'
 import type { ShellInfo } from '../../shared/types'
@@ -98,12 +96,15 @@ async function detectPosix(probe: ShellProbe): Promise<ShellInfo[]> {
 
   if (probe.platform === 'darwin') candidates = preferMacShells(candidates)
 
-  const results: ShellInfo[] = []
-  for (const candidate of candidates) {
-    if (!(await probe.fileExists(candidate))) continue
-    const version = await safeVersion(probe, candidate)
-    results.push(buildShellInfo(candidate, version, 'detected'))
-  }
+  // 并发探测:串行 await --version 会把候选超时累加成 N×4s;Promise.all 保持候选原顺序
+  const probed = await Promise.all(
+    candidates.map(async (candidate): Promise<ShellInfo | null> => {
+      if (!(await probe.fileExists(candidate))) return null
+      const version = await safeVersion(probe, candidate)
+      return buildShellInfo(candidate, version, 'detected')
+    })
+  )
+  const results: ShellInfo[] = probed.filter((s): s is ShellInfo => s !== null)
 
   // Linux 上把 bash 提到首位(稳定排序,非 bash 项保持原顺序)
   if (probe.platform === 'linux') {
@@ -216,13 +217,5 @@ export function createNodeShellProbe(): ShellProbe {
           resolve(text.length > 0 ? text : null)
         })
       })
-  }
-}
-
-export function shellHomeDir(): string {
-  try {
-    return app.getPath('home') || os.homedir()
-  } catch {
-    return os.homedir()
   }
 }

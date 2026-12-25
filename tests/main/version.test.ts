@@ -148,12 +148,19 @@ describe('buildReplaceScript', () => {
     expect(script).toContain(`ditto '${extractedAppPath}' '${appPath}.new' || fail '拷贝新版本失败'`)
   })
 
-  it('每条失败路径都写入固定错误文件,供下次启动提示', () => {
+  it('拷贝与替换失败路径写入固定错误文件,供下次启动提示', () => {
     const { script } = build()
     expect(script).toContain(`fail() { printf '%s\\n' "$1" >> '${ERROR_FILE}' 2>/dev/null || true; exit 1; }`)
-    expect(script).toContain("fail '等待应用退出超时(60 秒)'")
     expect(script).toContain("fail '拷贝新版本失败'")
     expect(script).toContain("fail '替换新版本失败'")
+  })
+
+  // 规格反转(2026-12-25):旧版超时写 fail 进错误文件,但用户可能只是主动取消了退出弹窗,
+  // 下次启动会误报「上次自动更新未完成」。超时收工属于取消而非安装失败,改为静默 exit 0
+  it('等待退出超时按取消处理:静默退出且不写错误文件', () => {
+    const { script } = build()
+    expect(script).toContain('if [ "$WAITED" -ge 60 ]; then exit 0; fi')
+    expect(script).not.toContain('等待应用退出超时')
   })
 
   it('包含去隔离与重启,且顺序为 ditto → xattr → open', () => {

@@ -45,6 +45,7 @@ function sanitizeCollapsedIds(value: unknown): string[] {
 function snapshot(settings: Settings): Settings {
   return {
     ...settings,
+    customShells: Array.isArray(settings.customShells) ? settings.customShells.map((s) => ({ ...s })) : [],
     collapsedGroupIds: [...settings.collapsedGroupIds],
     webPanelSites: settings.webPanelSites.map((site) => ({ ...site }))
   }

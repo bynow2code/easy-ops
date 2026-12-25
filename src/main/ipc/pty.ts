@@ -5,8 +5,21 @@ import type { ShellInfo } from '../../shared/types'
 import type { SettingsStore } from '../store/settings'
 
 export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, detect: () => Promise<ShellInfo[]>): void {
+  // 执行脚本时的系统 shell 探测结果短缓存:避免每点一次 ▶ 就拉起一批 --version / wsl.exe 子进程。
+  // 设置弹窗的 shell:detect 不走此缓存,手动「重新检测」仍拿最新结果。
+  const DETECT_TTL_MS = 30_000
+  let detectCache: { at: number; shells: ShellInfo[] } | null = null
+  const cacheFresh = (): boolean => detectCache !== null && Date.now() - detectCache.at < DETECT_TTL_MS
+
+  const detectForRun = async (): Promise<ShellInfo[]> => {
+    if (detectCache && cacheFresh()) return detectCache.shells
+    const shells = await detect()
+    detectCache = { at: Date.now(), shells }
+    return shells
+  }
+
   const resolveShell = createShellResolver({
-    detect,
+    detect: detectForRun,
     getCustomShells: () => settings.get().customShells,
     getPreferredShellId: () => settings.get().shellId
   })
@@ -14,7 +27,16 @@ export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, det
   ipcMain.handle(
     'pty:start',
     async (_event, payload: { scriptId: string; scriptName: string; content: string; shellId: string | null }) => {
-      const shell = await resolveShell(payload.shellId)
+      let shell: ShellInfo
+      try {
+        shell = await resolveShell(payload.shellId)
+      } catch (err) {
+        // 若是吃了缓存导致没找到刚配置/新出现的 shell,清缓存强制重探一次再试,仍失败才报错
+        const usedCache = cacheFresh()
+        if (!usedCache || payload.shellId === null) throw err
+        detectCache = null
+        shell = await resolveShell(payload.shellId)
+      }
       return manager.start({
         scriptId: payload.scriptId,
         scriptName: payload.scriptName,

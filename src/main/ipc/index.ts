@@ -32,6 +32,11 @@ export function registerIpc(ctx: IpcContext): { updaterHandle: ReturnType<typeof
     packaged: app.isPackaged
   }))
 
+  // 退出守卫确认后真正退出应用:macOS 上 window.close() 只关窗,进程仍留在 Dock
+  ipcMain.handle('app:quit', () => {
+    app.quit()
+  })
+
   ipcMain.handle('app:openExternal', async (_event, payload: { url: string }) => {
     const { shell } = await import('electron')
     if (/^https?:\/\//i.test(payload.url)) await shell.openExternal(payload.url)

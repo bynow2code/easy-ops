@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { App } from 'antd'
 import { installJsdomShims } from './jsdomShims'
 import { WebPanel } from '../../src/renderer/src/components/WebPanel'
-import { WEB_PANEL_OPEN_EVENT } from '../../src/renderer/src/utils/appEvents'
+import { SETTINGS_CHANGED_EVENT, WEB_PANEL_OPEN_EVENT } from '../../src/renderer/src/utils/appEvents'
 import { defaultWebPanelSites } from '../../src/shared/webPanel'
 import { useTerminalStore } from '../../src/renderer/src/store/useTerminalStore'
 import type { Settings } from '../../src/shared/types'
@@ -266,5 +266,44 @@ describe('网页面板', () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(element.executeJavaScript).toHaveBeenCalledTimes(1)
     expect(screen.getByText('DeepSeek')).toBeTruthy()
+  })
+})
+
+describe('导入配置后的设置同步', () => {
+  it('收到 SETTINGS_CHANGED_EVENT 后重拉站点与比例,后续交互不拿旧值覆盖导入结果', async () => {
+    const api = setupApi(
+      makeSettings({
+        webPanelSites: [{ id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com/' }],
+        webPanelSiteId: 'deepseek',
+        webPanelOpen: true,
+        webPanelRatio: 45
+      })
+    )
+    renderPanel()
+    await screen.findByText('DeepSeek')
+
+    // 模拟「导入配置」改写了主进程设置:换成新站点 id 并把高度比例改为 60
+    api.settings.get.mockResolvedValue(
+      makeSettings({
+        webPanelSites: [{ id: 'internal', name: '内网工具', url: 'https://ai.internal.example.com/' }],
+        webPanelSiteId: 'internal',
+        webPanelOpen: true,
+        webPanelRatio: 60
+      })
+    )
+    act(() => {
+      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
+    })
+
+    await screen.findByText('内网工具')
+
+    // 之后收起面板触发防抖落盘:带上的应是导入后的 ratio=60,且不会把旧站点数组写回去
+    fireEvent.click(screen.getByLabelText('收起网页面板'))
+    await waitFor(() =>
+      expect(api.settings.update).toHaveBeenCalledWith({ webPanelOpen: false, webPanelRatio: 60 })
+    )
+    for (const call of api.settings.update.mock.calls) {
+      expect(call[0]).not.toHaveProperty('webPanelSites')
+    }
   })
 })

@@ -6,17 +6,18 @@ function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+// 用 POSIX '.' 而非 source:dash(/bin/sh) 没有 source 内建,bash/zsh/sh/dash/fish 都认 '.'
 export function buildSourceCommand(scriptPath: string): string {
-  return `source ${shQuote(scriptPath)}\n`
+  return `. ${shQuote(scriptPath)}\n`
 }
 
 /**
  * WSL 版注入命令:Windows 临时路径(C:\Users\...)在 Linux bash 里是字面不存在的路径,
- * 直接 source 必报 No such file。借 WSL 自带的 wslpath 把 Windows 路径换算成 /mnt/... 再 source。
+ * 直接执行必报 No such file。借 WSL 自带的 wslpath 把 Windows 路径换算成 /mnt/... 再用 '.' 执行。
  * 命令替换 $( ) 放在双引号里:保留结果中的空格,wslpath 的输出路径交由 bash 正确分词。
  */
 export function buildWslSourceCommand(windowsPath: string): string {
-  return `source "$(wslpath ${shQuote(windowsPath)})"\n`
+  return `. "$(wslpath ${shQuote(windowsPath)})"\n`
 }
 
 /**

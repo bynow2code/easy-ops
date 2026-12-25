@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { App } from 'antd'
 import type { Group, Script } from '../../src/shared/types'
 import { installJsdomShims } from './jsdomShims'
 
@@ -1076,5 +1077,30 @@ describe('对齐线几何', () => {
       Math.abs(parseFloat(guide.style.left) - arrowCenterX),
       '线的 x 应等于父项箭头墨迹的水平中心(ROW_PAD + depth*8 + CARET_BOX/2)'
     ).toBeLessThanOrEqual(0.15)
+  })
+})
+
+describe('执行脚本使用当前草稿', () => {
+  it('有未保存草稿时把草稿内容交给 pty.start;无草稿时用已存内容', async () => {
+    const api = setupApi()
+    useAppStore.setState({ scripts: [script], contentDrafts: { s1: 'echo draft-version' } })
+    render(
+      <App>
+        <ThemeProvider mode="light" onModeChange={() => undefined}>
+          <Sidebar />
+        </ThemeProvider>
+      </App>
+    )
+    await screen.findByText('构建')
+
+    fireEvent.click(screen.getByLabelText('执行 构建'))
+    await waitFor(() => expect(api.pty.start).toHaveBeenCalledTimes(1))
+    expect(api.pty.start.mock.calls[0][0]).toMatchObject({ content: 'echo draft-version' })
+
+    // 清掉草稿后再跑,回落到已保存的 script.content
+    act(() => useAppStore.setState({ contentDrafts: {} }))
+    fireEvent.click(screen.getByLabelText('执行 构建'))
+    await waitFor(() => expect(api.pty.start).toHaveBeenCalledTimes(2))
+    expect(api.pty.start.mock.calls[1][0]).toMatchObject({ content: 'echo build' })
   })
 })

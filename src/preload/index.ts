@@ -5,7 +5,8 @@ const api = {
   app: {
     info: (): Promise<{ version: string; repo: string; platform: string; packaged: boolean }> =>
       ipcRenderer.invoke('app:info'),
-    openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', { url })
+    openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', { url }),
+    quit: (): Promise<void> => ipcRenderer.invoke('app:quit')
   },
   clipboard: {
     // 终端「复制选中内容」用。走 Electron 的 clipboard 而不是 navigator.clipboard:
@@ -78,6 +79,7 @@ const api = {
     check: (): Promise<void> => ipcRenderer.invoke('update:check'),
     download: (): Promise<void> => ipcRenderer.invoke('update:download'),
     install: (): Promise<void> => ipcRenderer.invoke('update:install'),
+    cancelInstall: (): Promise<void> => ipcRenderer.invoke('update:cancelInstall'),
     lastEvent: (): Promise<unknown> => ipcRenderer.invoke('update:lastEvent'),
     onEvent: (listener: (event: unknown) => void): (() => void) => {
       const handler = (_e: unknown, event: unknown): void => listener(event)

@@ -18,17 +18,21 @@ export function createShellResolver(
   deps: ShellResolverDeps
 ): (scriptShellId: string | null) => Promise<ShellInfo> {
   return async (scriptShellId) => {
-    const shells = await deps.detect()
     const wanted = scriptShellId ?? deps.getPreferredShellId()
 
-    const found = wanted ? shells.find((s) => s.id === wanted) : undefined
-    if (found) return found
-
+    // 自定义 shell 路径就在设置里,先查它:命中就不必拉起全量系统 shell 探测
     if (wanted) {
       const custom = deps.getCustomShells().find((s) => s.id === wanted)
       if (custom) {
         return { id: custom.id, name: custom.name, path: custom.path, args: ['-i'], source: 'custom' }
       }
+    }
+
+    const shells = await deps.detect()
+    const found = wanted ? shells.find((s) => s.id === wanted) : undefined
+    if (found) return found
+
+    if (wanted) {
       throw new Error(`找不到脚本指定的 shell(${wanted}),请在脚本设置或应用设置中重新选择`)
     }
 

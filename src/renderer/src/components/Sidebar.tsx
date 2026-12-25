@@ -538,11 +538,13 @@ export function Sidebar(): JSX.Element {
   const handleRun = async (script: Script): Promise<void> => {
     // 执行也算一次「使用」:先把列表条目选中(同时打开详情页签),再跑脚本
     selectScript(script.id)
+    // 有未保存草稿时跑编辑器里正在看的草稿,而不是悄悄跑旧落盘内容(无需先写盘,pty:start 自带 content)
+    const content = useAppStore.getState().contentDrafts[script.id] ?? script.content
     try {
       const { runId, title } = await window.api.pty.start({
         scriptId: script.id,
         scriptName: script.name,
-        content: script.content,
+        content,
         shellId: script.shellId
       })
       terminalActions.add({ runId, title, scriptId: script.id })
@@ -815,6 +817,7 @@ export function Sidebar(): JSX.Element {
               <Button
                 type="text"
                 size="small"
+                aria-label={`执行 ${script.name}`}
                 icon={<PlayCircleOutlined />}
                 onClick={(e) => {
                   e.stopPropagation()

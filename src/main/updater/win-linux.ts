@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { app } from 'electron'
-import electronUpdater from 'electron-updater'
+import electronUpdater, { type BaseUpdater } from 'electron-updater'
 import { canUseSystemdRun, planRelaunch } from './linuxRelaunch'
 
 export type UpdateEvent =
@@ -59,7 +59,8 @@ export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): Updat
   const { autoUpdater } = electronUpdater
 
   autoUpdater.autoDownload = false
-  autoUpdater.autoInstallOnAppQuit = true
+  // 只由「重启并安装」显式触发安装:避免正常关窗时 electron-updater 在退出钩子里静默换包且不拉起
+  autoUpdater.autoInstallOnAppQuit = false
 
   autoUpdater.on('checking-for-update', () => emit({ status: 'checking' }))
   autoUpdater.on('update-available', (info) => emit({ status: 'available', version: info.version }))
@@ -94,34 +95,36 @@ export function createWinLinuxUpdater(emit: (event: UpdateEvent) => void): Updat
         return
       }
 
-      // Linux:不能让它自己 spawn。electron-updater 是在**退出前** spawn 新 AppImage 的,
-      // 新进程继承同一个 systemd unit 的 cgroup,应用一退 unit 变 inactive,systemd 按
-      // KillMode=control-group 清场 —— 新实例被一起 SIGKILL,表现就是「更新成功但没自动打开」
-      // (2026-10-30 实测:systemd-run 起 unit + setsid 子进程,unit 结束后子进程一并消失)。
-      // 所以改成:它只负责「换文件」,拉起新版本交给我们(见 linuxRelaunch.ts)。
-      autoUpdater.autoRunAppAfterInstall = false
-
-      // 新版本由 user manager 起在另一个 unit 里,启动时机不受我们控制;
-      // 万一它比本进程退得还快,也不该被单实例锁挡在门外
+      // Linux:不能让它自己 spawn(新进程继承本 unit 的 cgroup,应用退出时会被一起清掉)。
+      // 这里只调公开的 install(false, false) 同步换文件并拿布尔结果,不触发它的 app.quit(),
+      // 拉起新版本统一交给我们(见 linuxRelaunch.ts);调用方须确保已进入真正退出流程(will-quit)。
       app.releaseSingleInstanceLock()
 
-      let destination: string | null = null
+      let renamedTo: string | null = null
       const onRenamed = (filePath: string): void => {
-        destination = filePath
+        renamedTo = filePath
       }
       autoUpdater.on('appimage-filename-updated', onRenamed)
+      let installed = false
       try {
-        // 同步走完「替换文件」;isForceRunAfter=false 时它走「只装不跑」分支
-        // (AppRun 见到 APPIMAGE_EXIT_AFTER_INSTALL 就不 exec 应用,已实测)
-        autoUpdater.quitAndInstall()
+        // isForceRunAfter=false 时 AppImageUpdater 带 APPIMAGE_EXIT_AFTER_INSTALL 跑 AppRun 只换文件不 exec;
+        // DebUpdater/RpmUpdater 收到 isForceRunAfter=false 也不会调它自己的 app.relaunch()
+        // AppUpdater 类型上未声明 install,实际实例(AppImage/Deb/RpmUpdater)都是 BaseUpdater 子类
+        installed = (autoUpdater as BaseUpdater).install(false, false)
       } finally {
         autoUpdater.off('appimage-filename-updated', onRenamed)
       }
 
-      // 有 destination = 文件确实换成新名字了。安装失败时它是 null,此时不能再拉起 ——
-      // 那会启动第二个「旧版本」实例
-      if (!destination) return
-      relaunch(destination)
+      if (!installed) return
+      const appImage = process.env.APPIMAGE
+      if (appImage) {
+        // 同名原地覆盖(如用户把包改名为 EasyOps.AppImage,文件名不含 x.y.z)时 electron-updater
+        // 不发 appimage-filename-updated,但新文件已覆盖到原路径,直接用原路径拉起
+        relaunch(renamedTo ?? appImage)
+      } else {
+        // deb/rpm:包管理器原地覆盖安装,二进制路径不变,用它自己的 app.relaunch() 逃不出 cgroup,统一走这里
+        relaunch(app.getPath('exe'))
+      }
     }
   }
 }

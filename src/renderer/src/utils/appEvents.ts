@@ -14,3 +14,9 @@ export interface WebPanelOpenDetail {
 
 /** 请求展开网页面板,可顺带把一段文本填进当前站点的输入框 */
 export const WEB_PANEL_OPEN_EVENT = 'easyops:webpanel-open'
+
+/**
+ * 导入配置整体改写主进程设置后广播:各自缓存了设置内存态的组件(网页面板、分栏比例)据此重新拉取,
+ * 否则它们的旧本地 state 会在下一次交互时把刚导入的值覆盖回旧值。
+ */
+export const SETTINGS_CHANGED_EVENT = 'easyops:settings-changed'

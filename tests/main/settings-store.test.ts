@@ -162,3 +162,16 @@ describe('读盘脏数据防御(collapsedGroupIds)', () => {
     expect(saved.collapsedGroupIds).toEqual([])
   })
 })
+
+describe('customShells 快照隔离', () => {
+  it('get/update 返回的 customShells 是深拷贝,改返回值不会污染内部 cache', () => {
+    const s = createSettingsStore({
+      read: () => ({ ...DEFAULT_SETTINGS, customShells: [{ id: 'custom:/bin/zsh', name: 'zsh', path: '/bin/zsh' }] }),
+      write: () => undefined
+    })
+    const got = s.get()
+    got.customShells[0].name = 'hacked'
+    got.customShells.push({ id: 'x', name: 'x', path: '/x' })
+    expect(s.get().customShells).toEqual([{ id: 'custom:/bin/zsh', name: 'zsh', path: '/bin/zsh' }])
+  })
+})

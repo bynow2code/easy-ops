@@ -55,7 +55,7 @@ src/
 
 - **主进程保持 CJS 输出**（`electron-store@8` 是 CJS，不能升到纯 ESM 的 11.x）。
 - **校验双侧做**：名称长度等约束在主进程（权威），渲染层做即时反馈。
-- **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell `source` 它（WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
+- **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell 用 POSIX 点命令 `.` 执行它（不用 `source`，因 `/bin/sh` 在 dash 下无此内建；WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
 - **终端只保留「关闭」一个概念**：`\x03` + `pty.kill()`；中断脚本请用 `Ctrl+C`。
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
@@ -68,7 +68,7 @@ src/
 
 ## 测试
 
-vitest，**51 个测试文件、共 643 个用例**（2026-11 实测全绿），分两套环境：
+vitest，**56 个测试文件、共 676 个用例**（2026-12 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部
@@ -148,7 +148,7 @@ npm run build:linux  # AppImage + deb + rpm
 mac 链路的几个要点：
 
 - **完整性校验**：下载器只保证传输不保证内容，所以 zip 落盘后按清单里的 sha512 逐字节核对，不匹配即丢弃并回退手动下载。
-- **失败可见**：替换脚本在应用退出后才运行，失败无处上报 —— 它会把原因写进临时目录的固定错误文件，下次启动时读取并在设置面板提示。
+- **失败可见**：替换脚本在应用退出后才运行，失败无处上报 —— 它会把原因写进 `userData` 私有目录的 `easyops-update-error.log`，下次启动时读取并在设置面板提示（读取后立即清空内容）。等待退出超时按「用户在草稿确认框取消退出」处理，静默收工不写错误文件。检查更新直接拉取非 API 的 `releases/latest/download/latest-mac.yml`（避开 `api.github.com` 未认证 60 次/小时限流，且一次拿到版本与各 zip 的 sha512，下载阶段不重复拉清单）；替换脚本放在 `mkdtemp` 的 0700 私有目录里以 `0o700` 写入。
 - **安装位置判断**：只对「位于 `/Applications` 且当前用户可写」的情况自动替换，其余情况回退打开下载页手动替换。
 - **Gatekeeper 与隔离属性**：zip 由 Node 直接写盘、不经 LaunchServices，天然不带 quarantine 属性；`xattr` 只是双保险。对已放行过首次启动的无签名应用，自替换不会再次触发 Gatekeeper。
 
@@ -158,9 +158,9 @@ Windows / Linux 链路上必须知道的一件事（`src/main/updater/win-linux.
 
 - **Linux 上不能交给 electron-updater 去拉起新版本**。它的 `quitAndInstall` 是「**先** spawn 新 AppImage（`detached` + `stdio: ignore`）、**再** `app.quit()`」。而桌面环境（Deepin 的 dde-application-manager、以及多数 systemd 桌面）会把每个 GUI 应用放进一个 transient unit 的 **cgroup**；应用一退，unit 变 `inactive`，systemd 按 `KillMode=control-group` 清场，把刚起来的新实例一起 SIGKILL —— 用户看到的就是「更新成功，但没有自动打开」。`detached` 只做 `setsid`（换 session），**换不了 cgroup**，所以躲不开。
   - 定性实验（不用跑 GUI）：`systemd-run --user --unit=t --collect sh -c 'setsid sleep 40 & echo started'`，unit 结束后 `pgrep -f "sleep 40"` 找不到，即子进程被一起收走。
-  - 现行做法：`autoRunAppAfterInstall = false`（让它只换文件，`AppRun` 见到 `APPIMAGE_EXIT_AFTER_INSTALL` 就不 exec 应用），换完后由我们自己把新版本交给 **user manager** 起独立 unit：`systemd-run --user --collect --no-block --unit=… --setenv=DISPLAY… <新包>`，旧 unit 死掉带不走它；`--setenv` 显式带上 `DISPLAY` / `XAUTHORITY` / `WAYLAND_DISPLAY`（user manager 的 env 不一定有）。**必须同步调用（`execFileSync`）**：systemd-run 自己也是本进程的子进程、同样在待清场的 cgroup 里，异步 spawn 有可能还没把「建 unit」的请求交给 systemd 就被一起杀掉。
+  - 现行做法：调用公开的 `autoUpdater.install(false, false)`（同步换文件并返回布尔结果、不内部调 `app.quit()`、不自己 spawn；AppImage 的 AppRun 见到 `APPIMAGE_EXIT_AFTER_INSTALL` 不 exec 应用，deb/rpm 也不会走它自己的 `app.relaunch()`），换完后由我们自己把新版本交给 **user manager** 起独立 unit：`systemd-run --user --collect --no-block --unit=… --setenv=DISPLAY… <目标>`，旧 unit 死掉带不走它；`--setenv` 显式带上 `DISPLAY` / `XAUTHORITY` / `WAYLAND_DISPLAY`（user manager 的 env 不一定有）。**必须同步调用（`execFileSync`）**：systemd-run 自己也是本进程的子进程、同样在待清场的 cgroup 里，异步 spawn 有可能还没把「建 unit」的请求交给 systemd 就被一起杀掉。
   - 兜底：没有 `systemd-run` 或没有会话总线（非 systemd 发行版）时退回普通 detached spawn —— 那些环境本来就没有 cgroup 清场问题。
-  - 目标路径来自 `appimage-filename-updated` 事件；它没触发（安装失败 / 文件名不含版本号）时**不**拉起，否则会启动第二个旧实例。
+  - 目标路径与时机：仅 `install()` 返回 `true` 才拉起（失败不拉起旧版本）；AppImage 优先用 `appimage-filename-updated` 的新路径，同名原地覆盖不发该事件时回退 `process.env.APPIMAGE`（如用户把包改名为不含版本号的 `EasyOps.AppImage`）；deb/rpm 用 `app.getPath('exe')`。**安装动作放在主进程 `will-quit` 执行**（`update:install` IPC 只置标记并调 `app.quit()`，草稿确认框取消时调 `update:cancelInstall` 撤销）：确保退出不再被 `beforeunload` 拦截后才换文件/拉起，杜绝双实例并跑；`autoInstallOnAppQuit` 固定为 `false`，正常关窗不会静默装更新。
 - **顺带仍会先 `app.releaseSingleInstanceLock()`**：新版本由另一个 unit 启动，时机不受我们控制，不该被单实例锁挡在门外。
 
 ### 发版前建议
