@@ -6,6 +6,7 @@ import { installJsdomShims } from './jsdomShims'
 import { SettingsModal } from '../../src/renderer/src/components/SettingsModal'
 import { useAppStore } from '../../src/renderer/src/store/useAppStore'
 import { ThemeProvider } from '../../src/renderer/src/theme/provider'
+import { SETTINGS_CHANGED_EVENT } from '../../src/renderer/src/utils/appEvents'
 
 beforeEach(() => {
   installJsdomShims()
@@ -122,6 +123,44 @@ describe('导入配置后的草稿清理', () => {
     await waitFor(() => expect(api.config.import).toHaveBeenCalled())
     // 草稿必须还在:取消导入没有覆盖任何数据,清草稿反而丢用户输入
     expect(useAppStore.getState().contentDrafts).toEqual({ s1: 'echo old-draft' })
+  })
+})
+
+describe('导入后同步事件不等待慢速 shell 探测', () => {
+  it('shell.detect 一直未完成时,导入成功后 SETTINGS_CHANGED_EVENT 也已经发出', async () => {
+    const api = (window as unknown as {
+      api: {
+        config: { import: ReturnType<typeof vi.fn> }
+        shell: { detect: ReturnType<typeof vi.fn> }
+        scripts: Record<string, unknown>
+        groups: Record<string, unknown>
+      }
+    }).api
+    api.scripts = { list: vi.fn(async () => []), create: vi.fn(), update: vi.fn(), remove: vi.fn(), duplicate: vi.fn(), reorder: vi.fn() }
+    api.groups = { list: vi.fn(async () => []), create: vi.fn(), update: vi.fn(), remove: vi.fn(), move: vi.fn(), reorder: vi.fn() }
+    api.config.import.mockResolvedValue({ canceled: false, stats: { imported: 1, groups: 1, warnings: [] } })
+    // 模拟慢速 shell 探测:一直不 resolve,本测试永不等待它
+    api.shell.detect.mockReturnValue(new Promise(() => undefined))
+
+    const listener = vi.fn()
+    window.addEventListener(SETTINGS_CHANGED_EVENT, listener)
+    try {
+      render(
+        <ThemeProvider mode="light" onModeChange={() => undefined}>
+          <App>
+            <SettingsModal open onClose={() => undefined} />
+          </App>
+        </ThemeProvider>
+      )
+      fireEvent.click(screen.getByText('导入配置'))
+      fireEvent.click(await screen.findByText('覆盖导入'))
+
+      // 事件必须在慢速 shell.detect 完成之前就发出
+      await waitFor(() => expect(listener).toHaveBeenCalled(), { timeout: 1000 })
+      expect(api.shell.detect).toHaveBeenCalled()
+    } finally {
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, listener)
+    }
   })
 })
 

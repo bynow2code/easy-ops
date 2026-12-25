@@ -27,13 +27,15 @@ export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, det
   ipcMain.handle(
     'pty:start',
     async (_event, payload: { scriptId: string; scriptName: string; content: string; shellId: string | null }) => {
+      // 在 resolveShell 前记录是否用了缓存:detectForRun 内部新写入的缓存时间戳也是最新的,
+      // 事后看 cacheFresh() 会把「冷缓存刚探过失败」误判成旧缓存而白白重探一遍
+      const hadFreshCache = cacheFresh()
       let shell: ShellInfo
       try {
         shell = await resolveShell(payload.shellId)
       } catch (err) {
-        // 若是吃了缓存导致没找到目标 shell(含跟随全局默认 shell 且 payload.shellId 为 null 的情形),清缓存强探重试一次
-        const usedCache = cacheFresh()
-        if (!usedCache) throw err
+        // 只有本轮吃的是旧缓存、缓存期内可能新出现目标 shell 时才清缓存重探一次;冷缓存刚真探过直接报错
+        if (!hadFreshCache) throw err
         detectCache = null
         shell = await resolveShell(payload.shellId)
       }

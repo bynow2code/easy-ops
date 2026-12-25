@@ -121,10 +121,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const syncAfterImport = useCallback(async () => {
     try {
       await reloadScripts()
+      // 先广播刷新各组件缓存的设置(网页面板/分栏/折叠):不能等下面慢速的 shell.detect 跑完才发,
+      // 否则窗口期内旧内存值会被防抖写回覆盖导入结果
+      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
       const settings = await window.api.settings.get()
       setMode(settings.theme)
       await loadAll()
-      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
     } catch (err) {
       message.error(toUserMessage(err))
     }

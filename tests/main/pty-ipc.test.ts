@@ -103,3 +103,13 @@ describe('pty:start 的 shell 解析与探测缓存', () => {
     expect(startMock).toHaveBeenLastCalledWith(expect.objectContaining({ shell: { path: '/bin/zsh', args: ['-i'] } }))
   })
 })
+
+describe('冷缓存不做无谓重探', () => {
+  it('冷缓存下第一次真实探测就没找到 shell 时直接报错,detect 只调用一次', async () => {
+    const detect = vi.fn(async () => [bash])
+    const { start } = setup(detect)
+
+    await expect(start('no-such')).rejects.toThrow(/找不到脚本指定的 shell/)
+    expect(detect).toHaveBeenCalledTimes(1)
+  })
+})
