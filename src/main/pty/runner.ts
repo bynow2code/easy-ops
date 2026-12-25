@@ -6,9 +6,15 @@ function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
-// 用 POSIX '.' 而非 source:dash(/bin/sh) 没有 source 内建,bash/zsh/sh/dash/fish 都认 '.'
-export function buildSourceCommand(scriptPath: string): string {
-  return `. ${shQuote(scriptPath)}\n`
+// csh/tcsh 没有 POSIX '.' 内建只有 source;其余 sh 系(shell 包括 dash)都支持 '.'(dash 无 source)
+function isCshShell(shellPath: string): boolean {
+  const base = (shellPath.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
+  return base === 'csh' || base === 'tcsh'
+}
+
+export function buildSourceCommand(scriptPath: string, shellPath = ''): string {
+  const cmd = isCshShell(shellPath) ? 'source' : '.'
+  return `${cmd} ${shQuote(scriptPath)}\n`
 }
 
 /**

@@ -33,6 +33,14 @@ describe('buildSourceCommand', () => {
     expect(buildSourceCommand('/tmp/a.sh').endsWith('\n')).toBe(true)
   })
 
+  it('csh/tcsh 无 "." 内建用 source,其余 shell(sh/dash/bash/zsh)用 "."', () => {
+    expect(buildSourceCommand('/tmp/a.sh', '/bin/csh')).toBe("source '/tmp/a.sh'\n")
+    expect(buildSourceCommand('/tmp/a.sh', '/usr/bin/tcsh')).toBe("source '/tmp/a.sh'\n")
+    expect(buildSourceCommand('/tmp/a.sh', '/bin/tcsh.exe')).toBe("source '/tmp/a.sh'\n")
+    expect(buildSourceCommand('/tmp/a.sh', '/bin/bash')).toBe(". '/tmp/a.sh'\n")
+    expect(buildSourceCommand('/tmp/a.sh', '/bin/sh')).toBe(". '/tmp/a.sh'\n")
+  })
+
   // 真实行为验证:/bin/sh(dash) 没有 source 内建,但 '.' 必须能把含空格/单引号路径的脚本跑出来
   it.skipIf(process.platform === 'win32')('在 /bin/sh 下能真实执行含空格与单引号路径的脚本', async () => {
     const { execFileSync } = await import('node:child_process')

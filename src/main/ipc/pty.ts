@@ -31,9 +31,9 @@ export function registerPtyIpc(manager: PtyManager, settings: SettingsStore, det
       try {
         shell = await resolveShell(payload.shellId)
       } catch (err) {
-        // 若是吃了缓存导致没找到刚配置/新出现的 shell,清缓存强制重探一次再试,仍失败才报错
+        // 若是吃了缓存导致没找到目标 shell(含跟随全局默认 shell 且 payload.shellId 为 null 的情形),清缓存强探重试一次
         const usedCache = cacheFresh()
-        if (!usedCache || payload.shellId === null) throw err
+        if (!usedCache) throw err
         detectCache = null
         shell = await resolveShell(payload.shellId)
       }

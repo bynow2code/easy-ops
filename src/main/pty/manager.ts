@@ -144,7 +144,7 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
       // 必须经 wslpath 换算成 /mnt/... 再执行;其余 shell 维持原样注入
       let pendingCommand = isWslShell(input.shell.path)
         ? buildWslSourceCommand(tempFile)
-        : buildSourceCommand(tempFile)
+        : buildSourceCommand(tempFile, input.shell.path)
       let outputTail = ''
       const flushCommand = (): void => {
         if (session.commandTimer) {

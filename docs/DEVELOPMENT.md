@@ -55,7 +55,7 @@ src/
 
 - **主进程保持 CJS 输出**（`electron-store@8` 是 CJS，不能升到纯 ESM 的 11.x）。
 - **校验双侧做**：名称长度等约束在主进程（权威），渲染层做即时反馈。
-- **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell 用 POSIX 点命令 `.` 执行它（不用 `source`，因 `/bin/sh` 在 dash 下无此内建；WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
+- **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell 用 POSIX 点命令 `.` 执行它（`/bin/sh` 在 dash 下无 `source` 内建；仅 `csh`/`tcsh` 无 `.` 内建改用 `source`；WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
 - **终端只保留「关闭」一个概念**：`\x03` + `pty.kill()`；中断脚本请用 `Ctrl+C`。
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
@@ -68,7 +68,7 @@ src/
 
 ## 测试
 
-vitest，**56 个测试文件、共 677 个用例**（2026-12 实测全绿），分两套环境：
+vitest，**56 个测试文件、共 679 个用例**（2026-12 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部

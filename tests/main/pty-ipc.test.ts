@@ -90,4 +90,16 @@ describe('pty:start 的 shell 解析与探测缓存', () => {
     await expect(start('no-such')).rejects.toThrow(/找不到脚本指定的 shell/)
     expect(detect).toHaveBeenCalledTimes(2) // 首次 + 强制刷新一次后仍无,不再重试第三次
   })
+
+  it('脚本 shellId 为 null(跟随全局默认 shell)时,缓存里缺该默认 shell 也会清缓存重探一次', async () => {
+    const detect = vi.fn().mockResolvedValueOnce([bash]).mockResolvedValueOnce([bash, zsh])
+    const { settings, start } = setup(detect)
+    settings.update({ shellId: 'zsh' })
+
+    await start('bash') // 建立缓存 [bash]
+    await start(null) // payload.shellId 为 null,但全局首选 zsh 不在缓存 → 必须重探而不是直接抛错
+
+    expect(detect).toHaveBeenCalledTimes(2)
+    expect(startMock).toHaveBeenLastCalledWith(expect.objectContaining({ shell: { path: '/bin/zsh', args: ['-i'] } }))
+  })
 })
