@@ -133,6 +133,8 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
   return {
     async check() {
+      // 下载进行中忽略新的检查:否则清掉/替换 pendingRelease 会让正在跑的 download() 读不到候选或张冠李戴
+      if (downloading) return
       // 每次检查先清旧候选:即使本次检查已最新或失败,也不能留着上一轮可下载/可安装的旧包
       pendingRelease = null
       extractedAppPath = null
@@ -165,22 +167,24 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         return
       }
 
+      // 局部快照候选:跨 await 全程只认这一份 release,不反复读可能被外部改写的共享 pendingRelease
+      const release = pendingRelease
       const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
       // 严格匹配当前架构:fallback 到任意架构的 zip 会装上跑不起来的包(还是替换掉旧版之后),
       // 宁可走手动下载分支,绝不静默装错架构
-      const asset = pendingRelease.assets.find((a) => a.name.endsWith(`${arch}.zip`))
+      const asset = release.assets.find((a) => a.name.endsWith(`${arch}.zip`))
 
       if (!asset) {
         emit({ status: 'error', message: '未找到适用于当前架构的更新包' })
-        await openReleasePage(pendingRelease.htmlUrl)
+        await openReleasePage(release.htmlUrl)
         return
       }
 
       // check 阶段已拉取并缓存 latest-mac.yml 的 sha512;mac 无代码签名,下载完成后必须按它校验完整性
-      const expectedSha512 = pendingRelease.checksums[asset.name]
+      const expectedSha512 = release.checksums[asset.name]
       if (!expectedSha512) {
         emit({ status: 'error', message: `更新清单中没有 ${asset.name} 的校验值,已打开下载页面,请手动安装` })
-        await openReleasePage(pendingRelease.htmlUrl)
+        await openReleasePage(release.htmlUrl)
         return
       }
 
@@ -257,10 +261,10 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
         if (!appBundle) throw new Error('更新包中未找到 .app')
         extractedAppPath = path.join(extractDir, appBundle)
 
-        emit({ status: 'downloaded', version: pendingRelease.version })
+        emit({ status: 'downloaded', version: release.version })
       } catch (err) {
         emit({ status: 'error', message: err instanceof Error ? err.message : String(err) })
-        await openReleasePage(pendingRelease.htmlUrl)
+        await openReleasePage(release.htmlUrl)
       } finally {
         downloading = false
       }

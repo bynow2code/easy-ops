@@ -135,6 +135,29 @@ describe('mac 更新器检查与下载清单', () => {
     expect(consumeMacUpdateError()).toBeNull()
   })
 
+  it('下载进行中再次点「检查更新」被忽略,不会清掉候选导致下载收尾报错', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, text: async () => YML })
+    await updater.check()
+    events = []
+
+    // zip 请求先挂起,模拟下载正在路上;随后用户点了「检查更新」
+    let rejectOrResolveZip!: (value: unknown) => void
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { rejectOrResolveZip = resolve }))
+    const downloadingPromise = updater.download()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    await updater.check()
+    // 下载中的 check 应直接返回:没有发起第 3 次请求,也没发出新的 checking 状态覆盖下载进度
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(events.filter((e) => e.status === 'checking')).toHaveLength(0)
+
+    // 让 zip 下载失败收尾:仍应报正常的「下载失败:HTTP 500」,而不是读 null.version / null.htmlUrl 的 TypeError
+    rejectOrResolveZip({ ok: false, status: 500 })
+    await downloadingPromise
+    expect(events.some((e) => e.status === 'error' && e.message === '下载失败:HTTP 500')).toBe(true)
+    expect(events.some((e) => e.status === 'error' && e.message.includes('Cannot read properties'))).toBe(false)
+  })
+
   it('mac install() 返回可 await 的 Promise(由调用方在脚本 spawn 完成后统一退出)', async () => {
     const p = updater.install()
     expect(p).toBeInstanceOf(Promise)
