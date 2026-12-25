@@ -79,6 +79,14 @@ linux:
   extraResources:
     - from: build/icon.png
       to: icon.png
+  # 打进 AppDir 根的 usr/share/metainfo(extraFiles 落点是 appOutDir 根,AppImageTarget 会把 appOutDir
+  # 整个拷进 AppDir 根,所以这里是 $APPDIR/usr/share/metainfo/ 而不是 resources/ 下)。
+  # AppImageHub 只从这个目录的 *.metainfo.xml / *.appdata.xml 读取 <screenshots> 作为详情页展示图。
+  # 用 .metainfo.xml 后缀而不用 .appdata.xml 是刻意的:AppImageHub 只对 *appdata.xml 跑 appstreamcli
+  # validate-tree 与 convert,.metainfo.xml 只走 xmlstarlet 读 <screenshots> 与 <project_license>,零额外校验风险。
+  extraFiles:
+    - from: build/appimage/metainfo/easyops.metainfo.xml
+      to: usr/share/metainfo/easyops.metainfo.xml
   # deb 包必须有 maintainer,而 package.json 的 author 没有邮箱。
   # 用 GitHub noreply 身份而非个人邮箱:此字段会写进 deb/rpm 控制信息并随公开 Release 分发
   maintainer: EasyOps <bynow2code@users.noreply.github.com>

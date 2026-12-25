@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppImageHub 详情页元数据:只被 AppImageHub 的 worker.sh 读取展示截图与许可证字段。
+     刻意使用 .metainfo.xml 而非 .appdata.xml 后缀,原因见 tests/main/appImageMetainfo.test.ts。 -->
+<component type="desktop-application">
+  <id>com.easyops.app</id>
+  <name>EasyOps</name>
+  <summary>Organize shell scripts and run them in a real interactive terminal</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>PolyForm-Noncommercial-1.0.0</project_license>
+  <description>
+    <p>EasyOps groups your shell scripts in a searchable tree, lets you edit them with syntax highlighting, and runs them in real interactive terminals. It also includes a collapsible AI web panel, light and dark themes, and an English or Chinese interface.</p>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/bynow2code/easy-ops/master/docs/assets/easy-ops-screenshot-en.png</image>
+    </screenshot>
+  </screenshots>
+</component>
