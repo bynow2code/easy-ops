@@ -157,10 +157,11 @@ describe('buildReplaceScript', () => {
 
   // 规格反转(2026-12-25):旧版超时写 fail 进错误文件,但用户可能只是主动取消了退出弹窗,
   // 下次启动会误报「上次自动更新未完成」。超时收工属于取消而非安装失败,改为静默 exit 0
-  it('等待退出超时按取消处理:静默退出且不写错误文件', () => {
-    const { script } = build()
-    expect(script).toContain('if [ "$WAITED" -ge 60 ]; then exit 0; fi')
+  it('等待退出超时按取消处理:静默退出、清理临时产物且不写错误文件', () => {
+    const { script, workDir } = build()
+    expect(script).toContain('if [ "$WAITED" -ge 60 ]; then cleanup; exit 0; fi')
     expect(script).not.toContain('等待应用退出超时')
+    expect(script).toContain(`cleanup() { rm -rf '${workDir}'; rm -f "$0";`)
   })
 
   it('包含去隔离与重启,且顺序为 ditto → xattr → open', () => {
@@ -181,11 +182,13 @@ describe('buildReplaceScript', () => {
     expect(script).toContain('sleep 1')
   })
 
-  it('末尾回收临时目录,且在改名之后', () => {
+  it('末尾回收临时目录,且在改名之后(cleanup 同时供超时与成功路径调用)', () => {
     const { script, appPath, workDir } = build()
-    const cleanup = script.indexOf(`rm -rf '${workDir}'`)
-    expect(cleanup).toBeGreaterThan(-1)
-    expect(cleanup).toBeGreaterThan(script.indexOf(`mv '${appPath}.new' '${appPath}'`))
+    expect(script).toContain(`cleanup() { rm -rf '${workDir}';`)
+    expect(script.trimEnd().endsWith('\ncleanup')).toBe(true)
+    expect(script.lastIndexOf('\ncleanup')).toBeGreaterThan(
+      script.indexOf(`mv '${appPath}.new' '${appPath}'`)
+    )
   })
 
   it('路径含命令替换/反引号/反斜杠时原样落在单引号内,不被 shell 展开', () => {

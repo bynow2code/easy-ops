@@ -134,4 +134,11 @@ describe('mac 更新器检查与下载清单', () => {
     // 再调一次:已被消费,且日志只来自 userData(若去读旧 /tmp 路径则第一次就会返回 null)
     expect(consumeMacUpdateError()).toBeNull()
   })
+
+  it('mac install() 返回可 await 的 Promise(由调用方在脚本 spawn 完成后统一退出)', async () => {
+    const p = updater.install()
+    expect(p).toBeInstanceOf(Promise)
+    await p
+    expect(events[events.length - 1]).toEqual({ status: 'error', message: '请先检查更新' })
+  })
 })

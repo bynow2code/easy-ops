@@ -116,7 +116,7 @@ async function cleanupStaleWorkDirs(): Promise<void> {
 export interface MacUpdaterHandle {
   check: () => Promise<void>
   download: () => Promise<void>
-  install: () => void
+  install: () => Promise<void>
 }
 
 export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdaterHandle {
@@ -267,7 +267,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
     },
 
     install() {
-      void (async () => {
+      return (async () => {
         try {
           if (!pendingRelease) {
             emit({ status: 'error', message: '请先检查更新' })
@@ -319,8 +319,7 @@ export function createMacUpdater(emit: (event: UpdateEvent) => void): MacUpdater
 
           const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
           child.unref()
-
-          app.quit()
+          // 不在这里自行 app.quit():返回 Promise 给调用方,由调用方确认脚本已 spawn 后再统一退出
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err)
           console.error('[EasyOps] 安装更新失败:', detail)

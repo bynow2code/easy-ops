@@ -50,20 +50,24 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
   }
 
   // 「重启并安装」先走正常 app.quit(),由未保存草稿守卫决定保存/放弃/取消;
-  // 只有全部窗口真正关闭(will-quit,不会被 beforeunload 再拦下)后才执行安装,
-  // 避免用户点「取消」时安装器/新版本已经被提前拉起来、或出现两个实例同时写配置
-  let installOnQuit = false
-  let installStarted = false
+  // 全部窗口真正关闭(will-quit,不会被 beforeunload 再拦下)后才执行安装。
+  // will-quit 里先 preventDefault 挂起退出,等 install() 完成(mac 异步写脚本并 spawn 替换脚本)
+  // 再调 app.quit() 放行真正退出;若失败或超时也保证退出,不会把应用卡在无窗口状态。
+  let installState: 'idle' | 'requested' | 'running' | 'done' = 'idle'
 
-  app.on('will-quit', () => {
-    if (!installOnQuit || installStarted) return
-    installStarted = true
-    installOnQuit = false
-    try {
-      updater.install()
-    } catch (err) {
-      console.error('[EasyOps] 退出时安装更新失败:', err)
-    }
+  app.on('will-quit', (event) => {
+    if (installState !== 'requested') return
+    event.preventDefault()
+    installState = 'running'
+    Promise.resolve()
+      .then(() => updater.install())
+      .catch((err: unknown) => {
+        console.error('[EasyOps] 退出时安装更新失败:', err)
+      })
+      .finally(() => {
+        installState = 'done'
+        app.quit()
+      })
   })
 
   ipcMain.handle('update:check', async () => {
@@ -75,12 +79,13 @@ export function registerUpdaterIpc(getWindow: () => BrowserWindow | null): Updat
   })
 
   ipcMain.handle('update:install', () => {
-    installOnQuit = true
+    if (installState === 'running' || installState === 'done') return
+    installState = 'requested'
     app.quit()
   })
 
   ipcMain.handle('update:cancelInstall', () => {
-    installOnQuit = false
+    if (installState === 'requested') installState = 'idle'
   })
 
   ipcMain.handle('update:lastEvent', (): UpdateEvent | null => lastEvent)

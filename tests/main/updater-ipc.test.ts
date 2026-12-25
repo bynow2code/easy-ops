@@ -6,9 +6,16 @@ vi.mock('electron', () => {
   const handlers = new Map<string, (...args: any[]) => any>()
   const appState = {
     quitCalls: 0,
-    listeners: new Map<string, (() => void)[]>(),
+    listeners: new Map<string, Array<(e: { defaultPrevented: boolean; preventDefault: () => void }) => void>>(),
     emitApp(name: string) {
-      for (const fn of appState.listeners.get(name) ?? []) fn()
+      const ev = {
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true
+        }
+      }
+      for (const fn of appState.listeners.get(name) ?? []) fn(ev)
+      return ev
     }
   }
   return {
@@ -18,7 +25,7 @@ vi.mock('electron', () => {
       quit: () => {
         appState.quitCalls += 1
       },
-      on: (name: string, fn: () => void) => {
+      on: (name: string, fn: (ev: unknown) => void) => {
         appState.listeners.set(name, [...(appState.listeners.get(name) ?? []), fn])
       }
     },
@@ -42,7 +49,11 @@ vi.mock('../../src/main/updater/mac', () => {
 })
 
 vi.mock('../../src/main/updater', () => {
-  const state = { installCalls: 0, emitRef: null as null | ((event: UpdateEvent) => void) }
+  const state = {
+    installCalls: 0,
+    emitRef: null as null | ((event: UpdateEvent) => void),
+    installImpl: null as null | (() => Promise<void>)
+  }
   return {
     __updaterState: state,
     createUpdater: (emit: (event: UpdateEvent) => void) => {
@@ -52,6 +63,7 @@ vi.mock('../../src/main/updater', () => {
         download: async () => undefined,
         install: () => {
           state.installCalls += 1
+          if (state.installImpl) return state.installImpl()
         }
       }
     }
@@ -67,12 +79,16 @@ const mock = electronMock as unknown as {
   __handlers: Map<string, (...args: any[]) => any>
   __appState: {
     quitCalls: number
-    listeners: Map<string, (() => void)[]>
-    emitApp: (name: string) => void
+    listeners: Map<string, Array<(e: { defaultPrevented: boolean; preventDefault: () => void }) => void>>
+    emitApp: (name: string) => { defaultPrevented: boolean }
   }
 }
 const updaterState = (updaterMock as unknown as {
-  __updaterState: { installCalls: number; emitRef: ((e: UpdateEvent) => void) | null }
+  __updaterState: {
+    installCalls: number
+    emitRef: ((e: UpdateEvent) => void) | null
+    installImpl: (() => Promise<void>) | null
+  }
 }).__updaterState
 const macState = (macMock as unknown as { __macState: { consumeCalls: number } }).__macState
 
@@ -88,6 +104,7 @@ beforeEach(() => {
   mock.__appState.listeners.clear()
   updaterState.installCalls = 0
   updaterState.emitRef = null
+  updaterState.installImpl = null
   macState.consumeCalls = 0
   registerUpdaterIpc(() => null)
   lastEvent = mock.__handlers.get('update:lastEvent') as () => UpdateEvent | null
@@ -152,16 +169,32 @@ describe('update:install 延后到窗口真正关闭后执行', () => {
     await mock.__handlers.get('update:cancelInstall')!(null)
 
     // 之后用户改主意自己正常退出窗口
-    mock.__appState.emitApp('will-quit')
+    const ev = mock.__appState.emitApp('will-quit')
+    await Promise.resolve()
+    expect(ev.defaultPrevented).toBe(false)
     expect(updaterState.installCalls).toBe(0)
   })
 
-  it('用户确认保存/放弃后真正退出:will-quit 时执行安装且只执行一次', async () => {
-    await mock.__handlers.get('update:install')!(null)
-    mock.__appState.emitApp('will-quit')
-    expect(updaterState.installCalls).toBe(1)
+  it('will-quit 挂起退出直到 install 完成(尤其 mac 异步 spawn 替换脚本后)再 app.quit 放行,且只装一次', async () => {
+    let finishInstall!: () => void
+    updaterState.installImpl = () => new Promise<void>((resolve) => { finishInstall = resolve })
 
-    mock.__appState.emitApp('will-quit')
+    await mock.__handlers.get('update:install')!(null)
+    expect(mock.__appState.quitCalls).toBe(1)
+
+    const firstWillQuit = mock.__appState.emitApp('will-quit')
+    // 异步 install 未完成前:退出必须被拦下,不能继续退出让 mac 替换脚本没机会 spawn
+    await new Promise((r) => setTimeout(r, 20))
+    expect(firstWillQuit.defaultPrevented).toBe(true)
+    expect(updaterState.installCalls).toBe(1)
+    expect(mock.__appState.quitCalls).toBe(1)
+
+    finishInstall()
+    await vi.waitFor(() => expect(mock.__appState.quitCalls).toBe(2))
+
+    // install 完成后再次进入 will-quit:不再 preventDefault,应用正常退出且不会二次安装
+    const secondWillQuit = mock.__appState.emitApp('will-quit')
+    expect(secondWillQuit.defaultPrevented).toBe(false)
     expect(updaterState.installCalls).toBe(1)
   })
 

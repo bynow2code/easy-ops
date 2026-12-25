@@ -51,11 +51,13 @@ export function buildReplaceScript(input: {
   return [
     '#!/bin/sh',
     `fail() { printf '%s\\n' "$1" >> ${q(errorFile)} 2>/dev/null || true; exit 1; }`,
+    // 清理下载/解压产物、脚本自身与其 mkdtemp 空目录(rmdir 只删空目录)
+    `cleanup() { rm -rf ${q(workDir)}; rm -f "$0"; rmdir "$(dirname "$0")" 2>/dev/null || true; }`,
     'WAITED=0',
     `while pgrep -f ${q(appPath)} > /dev/null 2>&1; do`,
     '  WAITED=$((WAITED + 1))',
-    // 超时说明用户在退出确认框里取消了退出:静默收工,不写错误文件污染下次启动提示
-    `  if [ "$WAITED" -ge 60 ]; then exit 0; fi`,
+    // 超时说明用户在退出确认框里取消了退出:静默收工并清理现场,不写错误文件污染下次启动提示
+    `  if [ "$WAITED" -ge 60 ]; then cleanup; exit 0; fi`,
     '  sleep 1',
     'done',
     `ditto ${q(extractedAppPath)} ${q(staged)} || fail '拷贝新版本失败'`,
@@ -63,10 +65,7 @@ export function buildReplaceScript(input: {
     `mv ${q(staged)} ${q(appPath)} || fail '替换新版本失败'`,
     `xattr -dr com.apple.quarantine ${q(appPath)} 2>/dev/null || true`,
     `open ${q(appPath)}`,
-    `rm -rf ${q(workDir)}`,
-    // 清理脚本自身与其所在的 mkdtemp 私有空目录($0 是脚本自己的路径;rmdir 只删空目录)
-    `rm -f "$0"`,
-    `rmdir "$(dirname "$0")" 2>/dev/null || true`
+    'cleanup'
   ].join('\n')
 }
 
