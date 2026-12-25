@@ -139,8 +139,9 @@ export function createSettingsStore(persistence: Persistence<Settings>): Setting
         next.webPanelRatio = clampSplitRatio(patch.webPanelRatio, DEFAULT_WEB_PANEL_RATIO)
       }
 
-      cache = next
+      // 先落盘成功再改内存 cache:写盘抛错时内存保持上次已落盘的值,不被后续成功写入顺带固化
       persistence.write(next)
+      cache = next
       return snapshot(next)
     }
   }

@@ -14,6 +14,7 @@ import type { Group, Script } from '../../../shared/types'
 import { useAppStore } from '../store/useAppStore'
 import { terminalActions } from '../store/useTerminalStore'
 import { toUserMessage } from '../utils/toUserMessage'
+import { SETTINGS_CHANGED_EVENT } from '../utils/appEvents'
 import { computeDropAction, insertIntoSiblings, type DragItem, type DropPosition, type DropTarget } from '../utils/treeDnd'
 import { buildBatchDeletePlan, rangeBetween, resolveShiftAnchor } from '../utils/multiSelect'
 
@@ -216,6 +217,27 @@ export function Sidebar(): JSX.Element {
     }, 300)
     return () => clearTimeout(timer)
   }, [collapsedIds, collapsedLoaded])
+  useEffect(() => {
+    // 导入配置会把主进程折叠状态重置为全展开:本地同步刷新并推进写盘基线,
+    // 否则界面留着旧折叠态,下次折叠还会把旧列表写回覆盖导入结果
+    const onSettingsChanged = (): void => {
+      void window.api.settings
+        .get()
+        .then((settings) => {
+          const valid = new Set(useAppStore.getState().groups.map((g) => g.id))
+          const stored = Array.isArray(settings.collapsedGroupIds) ? settings.collapsedGroupIds : []
+          const pruned = stored.filter((id) => valid.has(id))
+          setCollapsedIds(new Set(pruned))
+          lastWrittenRef.current = JSON.stringify(pruned)
+          setCollapsedLoaded(true)
+        })
+        .catch((err) => {
+          console.error('[Sidebar] 导入后折叠状态读取失败:', err)
+        })
+    }
+    window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
+  }, [])
 
   const searching = search.trim().length > 0
 

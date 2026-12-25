@@ -175,3 +175,25 @@ describe('customShells 快照隔离', () => {
     expect(s.get().customShells).toEqual([{ id: 'custom:/bin/zsh', name: 'zsh', path: '/bin/zsh' }])
   })
 })
+
+describe('settingsStore 写盘失败一致性', () => {
+  it('persistence.write 抛错时内存 cache 不变,也不会被后续成功写入顺带落盘', () => {
+    let fail = true
+    let disk: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
+    const s = createSettingsStore({
+      read: () => disk,
+      write: (next) => {
+        if (fail) throw new Error('ENOSPC')
+        disk = next
+      }
+    })
+
+    expect(() => s.update({ theme: 'dark' })).toThrow('ENOSPC')
+    expect(s.get().theme).toBe('light')
+
+    fail = false
+    s.update({ checkUpdateOnLaunch: false })
+    expect(disk.theme).toBe('light')
+    expect(disk.checkUpdateOnLaunch).toBe(false)
+  })
+})

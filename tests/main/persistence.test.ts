@@ -26,6 +26,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   const fsp = await import('node:fs/promises')
   await fsp.rm(fakeEnv.dir, { recursive: true, force: true }).catch(() => undefined)
 })
@@ -104,5 +105,27 @@ describe('根层死配置清理', () => {
     const disk = JSON.parse(fs.readFileSync(file(), 'utf8'))
     expect(Object.keys(disk)).toEqual(['data'])
     expect(disk.data).toEqual({ items: ['next'] })
+  })
+})
+
+describe('备份改名失败时的如实提示', () => {
+  it('renameSync 失败时返回内存可用且不谎称备份到了 .bak,原损坏文件保持原样未覆盖', () => {
+    fs.writeFileSync(file(), '{ bad json ,')
+    vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+    // 预先在同名 .bak 路径放一个非空目录:任何权限/root 下 rename(文件→非空目录) 都必失败
+    const blockedBak = `${file()}.corrupt-1700000000000.bak`
+    fs.mkdirSync(blockedBak)
+    fs.writeFileSync(path.join(blockedBak, 'occupied'), 'x')
+
+    const p = createElectronStore<Data>('easyops-test', DEFAULTS, 'data')
+
+    expect(p.read()).toEqual({ items: [] })
+    expect(fakeEnv.errors).toHaveLength(1)
+    const [title, message] = fakeEnv.errors[0] as [string, string]
+    expect(title).toContain('备份未完成')
+    expect(message).toContain('原文件自动备份失败')
+    expect(message).toContain(file())
+    // 原文件未被覆盖或删除,仍在原路径
+    expect(fs.readFileSync(file(), 'utf8')).toBe('{ bad json ,')
   })
 })

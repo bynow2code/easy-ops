@@ -10,6 +10,7 @@ import { installJsdomShims } from './jsdomShims'
 import { Sidebar } from '../../src/renderer/src/components/Sidebar'
 import { useAppStore } from '../../src/renderer/src/store/useAppStore'
 import { ThemeProvider } from '../../src/renderer/src/theme/provider'
+import { SETTINGS_CHANGED_EVENT } from '../../src/renderer/src/utils/appEvents'
 
 const script: Script = {
   id: 's1',
@@ -1102,5 +1103,35 @@ describe('执行脚本使用当前草稿', () => {
     fireEvent.click(screen.getByLabelText('执行 构建'))
     await waitFor(() => expect(api.pty.start).toHaveBeenCalledTimes(2))
     expect(api.pty.start.mock.calls[1][0]).toMatchObject({ content: 'echo build' })
+  })
+})
+
+describe('导入配置后的折叠状态同步', () => {
+  it('收到 SETTINGS_CHANGED_EVENT 后按导入设置重置折叠(全展开),且防抖不会把旧折叠集合写回', async () => {
+    const api = setupApi()
+    api.settings.get.mockResolvedValue({ collapsedGroupIds: ['g1'] })
+    api.groups.list.mockResolvedValue([
+      { id: 'g1', name: 'wms', order: 0, parentId: null, createdAt: '' }
+    ])
+    api.scripts.list.mockResolvedValue([{ ...script, id: 's1', groupId: 'g1' }])
+
+    render(
+      <ThemeProvider mode="light" onModeChange={() => undefined}>
+        <Sidebar />
+      </ThemeProvider>
+    )
+    await screen.findByText('wms')
+    await waitFor(() => expect(screen.queryByText('构建')).toBeNull())
+
+    // 模拟导入配置把主进程折叠设置重置为空:广播后本地应立即展开
+    api.settings.get.mockResolvedValue({ collapsedGroupIds: [] })
+    act(() => {
+      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT))
+    })
+    await screen.findByText('构建')
+
+    // 等过防抖窗口:不应有任何把旧 ['g1'] 写回磁盘的调用
+    await new Promise((r) => setTimeout(r, 350))
+    expect(api.settings.update).not.toHaveBeenCalled()
   })
 })

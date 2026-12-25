@@ -27,15 +27,21 @@ export function createElectronStore<T extends Record<string, any>>(
   let store: Store<T> | null = null
   let cache: T = defaults
 
-  const backupCorruptFile = (): string => {
+  const backupCorruptFile = (): string | null => {
     const backupPath = `${filePath}.corrupt-${Date.now()}.bak`
     try {
       fs.renameSync(filePath, backupPath)
+      return backupPath
     } catch {
-      // 文件不存在或已被外部移走:没有可备份内容,照常继续
+      // 改名失败(目录不可写/文件被占用)时如实返回 null,弹窗不能谎称已备份到不存在的路径
+      return null
     }
-    return backupPath
   }
+
+  const backupNotice = (backupPath: string | null): string =>
+    backupPath
+      ? `原文件已备份到:\n${backupPath}`
+      : `原文件自动备份失败(目录不可写或文件被占用),原文件仍保留在原位置未覆盖:\n${filePath}`
 
   try {
     // 不传 defaults 给 Store:否则 conf 会把 defaults 在 JSON 根层也写一份死副本,与 key('data') 里的真数据并存
@@ -58,8 +64,10 @@ export function createElectronStore<T extends Record<string, any>>(
       store = null
     }
     dialog.showErrorBox(
-      '配置文件已损坏,已备份并重置',
-      `数据文件无法解析为 JSON,原文件已备份到:\n${backupPath}\n\n应用已以初始配置启动,可从备份文件中找回内容。`
+      backupPath ? '配置文件已损坏,已备份并重置' : '配置文件已损坏,自动备份未完成',
+      backupPath
+        ? `数据文件无法解析为 JSON。\n${backupNotice(backupPath)}\n\n应用已以初始配置启动,可从备份文件中找回内容。`
+        : `数据文件无法解析为 JSON。\n${backupNotice(backupPath)}\n\n当前会话暂以初始配置在内存中运行;请手动处理或备份原文件后再保存。`
     )
   }
 
@@ -78,7 +86,7 @@ export function createElectronStore<T extends Record<string, any>>(
         store.set(key, next)
         dialog.showErrorBox(
           '配置文件被外部改坏,已备份并恢复',
-          `原文件已备份到:\n${backupPath}\n\n当前编辑的数据已重新写入文件并继续生效。`
+          `${backupNotice(backupPath)}\n\n当前编辑的数据已重新写入文件并继续生效。`
         )
       }
       cache = structuredClone(next)
