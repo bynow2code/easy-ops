@@ -1,14 +1,15 @@
 {
-  "name": "easyops",
+  "name": "scriptman",
   "version": "0.10.6",
-  "description": "EasyOps - Script Manager Desktop App",
-  "desktopName": "easyops.desktop",
+  "description": "Scriptman - Script Manager Desktop App",
+  "productName": "Scriptman",
+  "desktopName": "scriptman.desktop",
   "main": "./out/main/index.js",
   "author": "bynow2code",
   "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bynow2code/easy-ops.git"
+    "url": "git+https://github.com/bynow2code/scriptman.git"
   },
   "scripts": {
     "dev": "electron-vite dev",

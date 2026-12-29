@@ -136,7 +136,7 @@ function TopBar({
         ) : null}
         <Space size={8} align="center">
           <Typography.Text style={{ fontSize: 13, fontWeight: 500, color: 'var(--app-topbar-text)', letterSpacing: 0.2 }}>
-            EasyOps
+            Scriptman
           </Typography.Text>
           {version ? (
             <span

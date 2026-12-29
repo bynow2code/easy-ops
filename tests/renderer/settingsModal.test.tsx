@@ -12,7 +12,7 @@ beforeEach(() => {
   installJsdomShims()
   useAppStore.setState({ scripts: [], groups: [], selectedScriptId: null, form: { type: 'none' }, contentDrafts: {}, contentFocusRequest: null })
   ;(window as unknown as { api: unknown }).api = {
-    app: { info: vi.fn(async () => ({ version: '0.8.0', repo: 'https://github.com/bynow2code/easy-ops', platform: 'darwin' })), openExternal: vi.fn(async () => undefined) },
+    app: { info: vi.fn(async () => ({ version: '0.8.0', repo: 'https://github.com/bynow2code/scriptman', platform: 'darwin' })), openExternal: vi.fn(async () => undefined) },
     settings: { get: vi.fn(async () => ({ theme: 'light', shellId: null, customShells: [], checkUpdateOnLaunch: true, mainSplitRatio: 50, detailSplitRatio: 60 })), update: vi.fn(async () => ({ theme: 'light', shellId: null, customShells: [], checkUpdateOnLaunch: true, mainSplitRatio: 50, detailSplitRatio: 60 })) },
     shell: { detect: vi.fn(async () => []), browse: vi.fn(async () => null), validate: vi.fn(async () => ({ valid: true })) },
     config: { export: vi.fn(async () => ({ canceled: true })), import: vi.fn(async () => ({ canceled: true })) },

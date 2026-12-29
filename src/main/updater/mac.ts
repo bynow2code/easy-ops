@@ -13,7 +13,7 @@ import { compareVersions, decideMacUpdateAction, deriveAppPath, buildReplaceScri
 import { createPercentReporter, parseContentLength } from './progress'
 import type { UpdateEvent } from './win-linux'
 
-const REPO = 'bynow2code/easy-ops'
+const REPO = 'bynow2code/scriptman'
 const WORK_DIR_PREFIX = 'easyops-update-'
 
 /** API / 清单这类轻量请求的整体超时;GitHub 连接挂起时不能让检查更新永远悬着 */
@@ -70,7 +70,7 @@ async function fetchLatestRelease(locale: ResolvedLocale = 'zh'): Promise<Releas
   const manifestUrl = `https://github.com/${REPO}/releases/latest/download/latest-mac.yml`
   const response = await fetch(manifestUrl, {
     redirect: 'follow',
-    headers: { 'User-Agent': 'EasyOps' },
+    headers: { 'User-Agent': 'Scriptman' },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
   })
   if (!response.ok) throw new Error(mt('updater.fetchReleaseFailed', locale, { status: response.status }))

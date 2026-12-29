@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import * as os from 'node:os'
+import * as path from 'node:path'
 import { resolveAppIcon } from './appIcon'
 import { registerIpc } from './ipc'
 import { registerPtyIpc } from './ipc/pty'
@@ -10,6 +11,7 @@ import { spawnNodePty } from './pty/nodePtyAdapter'
 import { cleanupStaleTempScripts, cleanupTempScript, writeTempScript } from './pty/runner'
 import { createNodeShellProbe, detectShells } from './pty/shell'
 import { createElectronStore } from './store/persistence'
+import { migrateLegacyUserData } from './store/migrateUserData'
 import { resolveAppLocale } from './systemLocale'
 import { mt } from './i18n'
 import { createScriptsStore, type ScriptsData } from './store/scripts'
@@ -17,11 +19,16 @@ import { createSettingsStore, DEFAULT_SETTINGS } from './store/settings'
 import { createMainWindow } from './window'
 import type { Settings } from '../shared/types'
 
-const REPO_URL = 'https://github.com/bynow2code/easy-ops'
+const REPO_URL = 'https://github.com/bynow2code/scriptman'
 
 let mainWindow: BrowserWindow | null = null
 let ptyManagerRef: ReturnType<typeof createPtyManager> | null = null
 let settingsStoreRef: ReturnType<typeof createSettingsStore> | null = null
+
+// 品牌更名为 Scriptman:在单实例锁(SingletonLock 存于 userData)与 electron-store 初始化前,
+// 静默把旧 easyops 数据目录(含设置/脚本/网页登录分区)迁移到 scriptman 目录
+migrateLegacyUserData(app.getPath('appData'))
+app.setPath('userData', path.join(app.getPath('appData'), 'scriptman'))
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -73,12 +80,12 @@ if (!gotLock) {
       const mainLocale = (): ReturnType<typeof resolveAppLocale> =>
         resolveAppLocale(settingsStoreRef ? settingsStoreRef.get().language : undefined)
       const scriptsPersistence = createElectronStore<ScriptsData>(
-        'easyops-scripts',
+        'scriptman-scripts',
         { scripts: [], groups: [] },
         'data',
         { getLocale: mainLocale }
       )
-      const settingsPersistence = createElectronStore<Settings>('easyops-settings', DEFAULT_SETTINGS, 'data', {
+      const settingsPersistence = createElectronStore<Settings>('scriptman-settings', DEFAULT_SETTINGS, 'data', {
         getLocale: mainLocale
       })
 

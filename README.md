@@ -1,4 +1,4 @@
-# EasyOps Script Manager
+# Scriptman
 
 English | [简体中文](./README.zh.md)
 
@@ -6,13 +6,13 @@ English | [简体中文](./README.zh.md)
 
 ## What it looks like
 
-![EasyOps main interface](./docs/assets/easy-ops-screenshot-en.png)
+![Scriptman main interface](./docs/assets/easy-ops-screenshot-en.png)
 
-## What is EasyOps?
+## What is Scriptman?
 
 Many of us have little command scripts for chores like cleaning up files, backing up folders, processing data, or deploying a project. Over time they end up scattered across project folders, terminal history, and notes — and when you need one, you either can't find it or can't remember how to run it.
 
-**EasyOps is a small desktop app for your own computer (macOS, Windows, Linux)** that keeps all those scripts organised in one place. When you want to run one, you click ▶ — and a real terminal opens right there with the live output.
+**Scriptman is a small desktop app for your own computer (macOS, Windows, Linux)** that keeps all those scripts organised in one place. When you want to run one, you click ▶ — and a real terminal opens right there with the live output.
 
 ## Is it right for you?
 
@@ -25,8 +25,8 @@ Many of us have little command scripts for chores like cleaning up files, backin
 
 **It may not be for you if:**
 
-- **You rarely run shell scripts.** EasyOps organises and runs scripts you already have — it doesn't do the underlying tasks on its own.
-- **You want to run Windows `.bat` or PowerShell scripts directly.** EasyOps is built for bash/zsh-style shells (built into macOS and Linux; on Windows they run through Git Bash or WSL), not native `.bat` or PowerShell files.
+- **You rarely run shell scripts.** Scriptman organises and runs scripts you already have — it doesn't do the underlying tasks on its own.
+- **You want to run Windows `.bat` or PowerShell scripts directly.** Scriptman is built for bash/zsh-style shells (built into macOS and Linux; on Windows they run through Git Bash or WSL), not native `.bat` or PowerShell files.
 - **You plan to use it commercially.** It is licensed under [PolyForm Noncommercial 1.0.0](./LICENSE) and is **for noncommercial use only** (personal use, learning, etc.).
 
 > **Good to know:** Scripts really run on your computer and can change or delete files. Only run scripts you trust.
@@ -40,16 +40,16 @@ Many of us have little command scripts for chores like cleaning up files, backin
 
 ## Which file should I download?
 
-Go to the **[Releases page](https://github.com/bynow2code/easy-ops/releases/latest)** and pick the file that matches your computer:
+Go to the **[Releases page](https://github.com/bynow2code/scriptman/releases/latest)** and pick the file that matches your computer:
 
 | Your computer | Download this | Notes |
 |---------------|---------------|-------|
-| Windows 10 / 11 | The file starting with `EasyOps-Setup-` and ending in `.exe` | Double-click to install (with or without `-x64` in the name; skip `.zip`) |
-| Mac with Apple silicon | `EasyOps-<version>-arm64.dmg` | M1 / M2 / M3 / M4 and newer chips |
-| Mac with Intel chip | `EasyOps-<version>-x64.dmg` | Not sure which? Apple menu () → About This Mac |
-| Linux (Ubuntu, Debian, Deepin…) | `EasyOps-<version>-x64.deb` | Standard package for Debian-based systems |
-| Linux (Fedora, RHEL…) | `EasyOps-<version>-x64.rpm` | Standard package for RPM-based systems |
-| Linux (no install, run anywhere) | `EasyOps-<version>-x64.AppImage` | Right-click → Properties → allow running as a program, then open |
+| Windows 10 / 11 | The file starting with `Scriptman-Setup-` and ending in `.exe` | Double-click to install (with or without `-x64` in the name; skip `.zip`) |
+| Mac with Apple silicon | `Scriptman-<version>-arm64.dmg` | M1 / M2 / M3 / M4 and newer chips |
+| Mac with Intel chip | `Scriptman-<version>-x64.dmg` | Not sure which? Apple menu () → About This Mac |
+| Linux (Ubuntu, Debian, Deepin…) | `Scriptman-<version>-x64.deb` | Standard package for Debian-based systems |
+| Linux (Fedora, RHEL…) | `Scriptman-<version>-x64.rpm` | Standard package for RPM-based systems |
+| Linux (no install, run anywhere) | `Scriptman-<version>-x64.AppImage` | Right-click → Properties → allow running as a program, then open |
 
 > `.zip` files and `.yml` files on the release page are used by the app's built-in updater — you don't need them for a fresh install.
 
@@ -57,16 +57,16 @@ Go to the **[Releases page](https://github.com/bynow2code/easy-ops/releases/late
 
 Because the author doesn't pay for a commercial code-signing certificate, your system double-checks before letting you open the app. Allow it once and it won't bother you on normal launches or auto-updates:
 
-- **macOS:** Open **System Settings → Privacy & Security**, scroll down to the EasyOps message, and click **"Open Anyway"**. (Since macOS 15, right-clicking → Open no longer works for unsigned apps — use System Settings.)
+- **macOS:** Open **System Settings → Privacy & Security**, scroll down to the Scriptman message, and click **"Open Anyway"**. (Since macOS 15, right-clicking → Open no longer works for unsigned apps — use System Settings.)
 - **Windows:** In the blue SmartScreen window, click **"More info" → "Run anyway"**.
 
 <details>
 <summary>Optional for Mac power users: remove quarantine from Terminal</summary>
 
-Run this in Terminal (assumes you put EasyOps in Applications):
+Run this in Terminal (assumes you put Scriptman in Applications):
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/EasyOps.app
+xattr -dr com.apple.quarantine /Applications/Scriptman.app
 ```
 
 </details>
@@ -76,8 +76,8 @@ xattr -dr com.apple.quarantine /Applications/EasyOps.app
 Even if you don't have any scripts yet, try this:
 
 1. **Create a group and a script:** Click **＋** at the top of the left sidebar to create a group. Hover over the group's name and click **＋** at its right end to add a script — name it anything (e.g. `Test`).
-2. **Write one line:** With that script selected, type `echo "Hello EasyOps"` in the editor at the bottom left and press `Ctrl/Cmd + S` to save.
-3. **Run it:** Hover over the script's name in the list and click **▶** at its right end. A terminal card opens on the right and prints `Hello EasyOps`.
+2. **Write one line:** With that script selected, type `echo "Hello Scriptman"` in the editor at the bottom left and press `Ctrl/Cmd + S` to save.
+3. **Run it:** Hover over the script's name in the list and click **▶** at its right end. A terminal card opens on the right and prints `Hello Scriptman`.
 4. **Keep going:** Type another command into the card, or maximise it with the header icons. To stop a running script, press `Ctrl + C`. To copy text you've selected in a terminal, press `Ctrl + Shift + C` (`Cmd + C` on macOS).
 
 Once you're comfortable, paste the contents of your own scripts into the editor and save. To rename a script or change how it runs, hover the row and click the **✏** icon. Right-click a script to duplicate or delete it, or right-click a group for new subgroups and renaming (hold `Cmd/Ctrl` or `Shift` to select several scripts at once).
@@ -88,10 +88,10 @@ Once you're comfortable, paste the contents of your own scripts into the editor 
 By default it's set to **Auto**, following your system language (Chinese systems show Chinese, others show English). To change it, open **Settings → General → Language** and pick **中文**, **English**, or **Auto** — it switches right away.
 
 **I can't write scripts. Can I still use this?**
-Yes. You can run scripts other people give you, or ask DeepSeek / Doubao in the panel to write one for your task and paste its answer into EasyOps to run with one click. Just make sure you trust where a script comes from before running it.
+Yes. You can run scripts other people give you, or ask DeepSeek / Doubao in the panel to write one for your task and paste its answer into Scriptman to run with one click. Just make sure you trust where a script comes from before running it.
 
 **How do scripts run on Windows?**
-EasyOps automatically looks for Git Bash and WSL (Windows Subsystem for Linux) on your computer. If either is installed, common bash scripts run out of the box. You can also pick a different shell for an individual script, or add a custom path in Settings. It's not meant for `.bat` or PowerShell scripts.
+Scriptman automatically looks for Git Bash and WSL (Windows Subsystem for Linux) on your computer. If either is installed, common bash scripts run out of the box. You can also pick a different shell for an individual script, or add a custom path in Settings. It's not meant for `.bat` or PowerShell scripts.
 
 **I clicked Run and nothing appeared for a few seconds. Is it stuck?**
 When a new terminal opens, it first loads your personal terminal startup settings (such as nvm, a Node.js version switcher). If those take a few seconds to initialise, the first prompt is just slow to appear — give it a moment.
@@ -108,7 +108,7 @@ Use the built-in export/import — no hunting through hidden system folders:
 1. On the old computer, open **Settings → Configuration** and click **Export configuration** to save a single `.json` file somewhere safe.
 2. On the new computer, go to the same place and click **Import configuration**.
 
-Heads-up: importing replaces all scripts and groups currently on that computer. If the file points to shell setups that don't exist on the new machine, EasyOps warns you and falls back to the default shell.
+Heads-up: importing replaces all scripts and groups currently on that computer. If the file points to shell setups that don't exist on the new machine, Scriptman warns you and falls back to the default shell.
 
 <details>
 <summary>Advanced: copy the whole data folder manually</summary>
@@ -117,9 +117,11 @@ Copy this entire folder (also keeps UI layout and collapsed groups), or put it b
 
 | Platform | Data folder |
 |----------|-------------|
-| macOS | `~/Library/Application Support/easyops/` |
-| Windows | `%APPDATA%\easyops\` (paste into File Explorer address bar) |
-| Linux | `~/.config/easyops/` |
+| macOS | `~/Library/Application Support/scriptman/` |
+| Windows | `%APPDATA%\scriptman\` (paste into File Explorer address bar) |
+| Linux | `~/.config/scriptman/` |
+
+Upgrading from an older EasyOps build? On first launch the new app silently moves your old `easyops` data folder to `scriptman` above (scripts, settings and signed-in AI web pages included) — nothing manual to do.
 
 </details>
 

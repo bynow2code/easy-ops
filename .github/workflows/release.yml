@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布版本号(不含 v 前缀,如 0.8.0)。留空则自动用 <package.json 版本>-rc.<运行号>,不会在分支 commit 上留下正式 tag'
+        description: '发布版本号(不含 v 前缀,如 0.10.7)。留空则自动按最新正式版 tag 生成 <版本>-rc.<运行号>,不会在分支 commit 上留下正式 tag'
         required: false
         type: string
 
@@ -71,7 +71,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: EasyOps ${{ steps.version.outputs.tag }}
+          name: Scriptman ${{ steps.version.outputs.tag }}
           draft: true
           # 带 -rc/-beta 等后缀的版本标为预发布,不会被 GitHub 设成 latest
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}

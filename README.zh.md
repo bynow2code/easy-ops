@@ -1,4 +1,4 @@
-# EasyOps 脚本助手
+# Scriptman
 
 [English](./README.md) | 简体中文
 
@@ -6,7 +6,7 @@
 
 ## 看一眼界面
 
-![EasyOps 主界面](./docs/assets/easy-ops-screenshot.png)
+![Scriptman 主界面](./docs/assets/easy-ops-screenshot.png)
 
 *截图展示的是英文界面；软件内置中文界面，默认会跟随你的系统语言。*
 
@@ -14,7 +14,7 @@
 
 很多人电脑里都有一些「脚本」——一串交给电脑自动执行的命令，比如清理缓存、批量处理文件、备份数据、发布程序。时间一长，这些脚本往往散落在项目文件夹、终端历史或备忘录里，想用的时候找不到，或者忘了怎么运行。
 
-**EasyOps 是装在你电脑上的一款桌面小软件（支持 macOS、Windows、Linux）**：它把这些脚本集中收在一起、分好类，你想用时点一下 ▶ 就能运行，右侧直接显示运行过程。
+**Scriptman 是装在你电脑上的一款桌面小软件（支持 macOS、Windows、Linux）**：它把这些脚本集中收在一起、分好类，你想用时点一下 ▶ 就能运行，右侧直接显示运行过程。
 
 ## 我需要它吗？
 
@@ -27,7 +27,7 @@
 
 **下面这些情况，它可能帮不上你：**
 
-- **你几乎用不到脚本。** EasyOps 是「运行和管理已有脚本」的工具，不会自动替你完成电脑上的工作。
+- **你几乎用不到脚本。** Scriptman 是「运行和管理已有脚本」的工具，不会自动替你完成电脑上的工作。
 - **你想在 Windows 上直接双击运行 `.bat` 批处理或 PowerShell 脚本。** 它面向的是 bash / zsh 这类脚本环境（macOS、Linux 自带；Windows 上通过 Git Bash 或 WSL 运行），不是原生 `.bat` / PowerShell 运行器。
 - **商业用途请注意。** 本软件采用 [PolyForm Noncommercial 1.0.0](./LICENSE) 许可证，**仅限非商业用途**（如个人自用、学习交流），不能用于商业用途。
 
@@ -42,16 +42,16 @@
 
 ## 下载哪个？第一次怎么打开？
 
-到 **[Releases 下载页面](https://github.com/bynow2code/easy-ops/releases/latest)** 挑选适合你电脑的文件：
+到 **[Releases 下载页面](https://github.com/bynow2code/scriptman/releases/latest)** 挑选适合你电脑的文件：
 
 | 你的电脑 | 下载这个文件 | 怎么选 |
 |----------|--------------|--------|
-| Windows 10 / 11 | 以 `EasyOps-Setup-` 开头、以 `.exe` 结尾的文件 | 双击安装即可（文件名里带不带 `-x64` 都可以；不要下 `.zip`） |
-| Mac（苹果 M 系列芯片） | `EasyOps-<版本号>-arm64.dmg` | M1 / M2 / M3 / M4 等芯片选这个 |
-| Mac（Intel 芯片） | `EasyOps-<版本号>-x64.dmg` | 不确定芯片：点屏幕左上角苹果图标 →「关于本机」查看 |
-| Linux（Ubuntu / Debian / Deepin 等） | `EasyOps-<版本号>-x64.deb` | 日常双击或用软件中心安装 |
-| Linux（Fedora / RHEL 等） | `EasyOps-<版本号>-x64.rpm` | 对应 rpm 系发行版 |
-| Linux（想免安装、即下即用） | `EasyOps-<版本号>-x64.AppImage` | 下载后在文件属性里勾选「允许执行」即可运行 |
+| Windows 10 / 11 | 以 `Scriptman-Setup-` 开头、以 `.exe` 结尾的文件 | 双击安装即可（文件名里带不带 `-x64` 都可以；不要下 `.zip`） |
+| Mac（苹果 M 系列芯片） | `Scriptman-<版本号>-arm64.dmg` | M1 / M2 / M3 / M4 等芯片选这个 |
+| Mac（Intel 芯片） | `Scriptman-<版本号>-x64.dmg` | 不确定芯片：点屏幕左上角苹果图标 →「关于本机」查看 |
+| Linux（Ubuntu / Debian / Deepin 等） | `Scriptman-<版本号>-x64.deb` | 日常双击或用软件中心安装 |
+| Linux（Fedora / RHEL 等） | `Scriptman-<版本号>-x64.rpm` | 对应 rpm 系发行版 |
+| Linux（想免安装、即下即用） | `Scriptman-<版本号>-x64.AppImage` | 下载后在文件属性里勾选「允许执行」即可运行 |
 
 > 下载页里的 `.zip` 压缩包和 `.yml` 文件是给软件「自动更新」用的，普通安装不用下载它们。
 
@@ -59,7 +59,7 @@
 
 因为作者没有购买商业代码签名证书，系统第一次打开时会多问一句，这不代表软件有问题。按下面放行一次即可，之后正常打开和自动更新都不会再被拦：
 
-- **macOS：** 双击后系统提示无法打开时，去「系统设置 → 隐私与安全性」，往下找到 EasyOps 的提示并点 **「仍要打开」**。注意：macOS 15 及以上版本右键点「打开」已经不能放行，必须去系统设置里点。
+- **macOS：** 双击后系统提示无法打开时，去「系统设置 → 隐私与安全性」，往下找到 Scriptman 的提示并点 **「仍要打开」**。注意：macOS 15 及以上版本右键点「打开」已经不能放行，必须去系统设置里点。
 - **Windows：** 蓝色 SmartScreen 提示出现后，点 **「更多信息 → 仍要运行」**。
 
 <details>
@@ -68,7 +68,7 @@
 在终端执行（假设你把软件放在了「应用程序」目录）：
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/EasyOps.app
+xattr -dr com.apple.quarantine /Applications/Scriptman.app
 ```
 
 </details>
@@ -78,8 +78,8 @@ xattr -dr com.apple.quarantine /Applications/EasyOps.app
 哪怕你手头现在没有任何脚本，也可以按这四步马上试一下：
 
 1. **建分组和脚本：** 点左上列表顶部的 **＋** 新建一个分组；鼠标移到分组名字上，点行尾的 **＋** 新建一个脚本，名字随便起（比如「测试」）。
-2. **写一行内容：** 选中刚建的脚本，在左下角编辑框里输入 `echo "Hello EasyOps"`，按 `Cmd + S`（Windows/Linux 按 `Ctrl + S`）保存。
-3. **运行它：** 鼠标移到左侧脚本名字上，点行尾的 **▶**。右边立刻弹出终端卡片，你会看到屏幕里打印出 `Hello EasyOps`。
+2. **写一行内容：** 选中刚建的脚本，在左下角编辑框里输入 `echo "Hello Scriptman"`，按 `Cmd + S`（Windows/Linux 按 `Ctrl + S`）保存。
+3. **运行它：** 鼠标移到左侧脚本名字上，点行尾的 **▶**。右边立刻弹出终端卡片，你会看到屏幕里打印出 `Hello Scriptman`。
 4. **继续摸索：** 在终端卡片里继续敲命令试试，或者点卡片右上角图标最大化。复制终端里选中的文字按 `Ctrl + Shift + C`（Mac 按 `Cmd + C`）；脚本跑到一半想停下来，按 `Ctrl + C`。
 
 之后你可以把自己的脚本内容粘进左下角保存。想改名字、分组或运行方式，鼠标移到脚本行点行尾的 **✏ 图标**；右键脚本行可以复制或删除，右键分组行可以新建子分组、重命名或删除分组（按住 `Cmd / Ctrl` 或 `Shift` 可以多选脚本）。
@@ -90,10 +90,10 @@ xattr -dr com.apple.quarantine /Applications/EasyOps.app
 默认「自动」会跟随你的系统语言（中文系统显示中文，其他显示英文）。手动切换：点右上角 **Settings（设置）**，在「通用 / General」这一栏找到「界面语言 / Language」，选 **中文**、**English** 或 **Auto** 即可，立即生效。
 
 **我完全不会写脚本，也能用吗？**
-可以。你可以直接运行别人给你的脚本内容；也可以把需求告诉面板里的 DeepSeek 或 Doubao，让它帮你写好脚本，把内容粘回 EasyOps 保存后就能一键运行。运行别人写的脚本前，请确认来源可靠。
+可以。你可以直接运行别人给你的脚本内容；也可以把需求告诉面板里的 DeepSeek 或 Doubao，让它帮你写好脚本，把内容粘回 Scriptman 保存后就能一键运行。运行别人写的脚本前，请确认来源可靠。
 
 **在 Windows 上怎么跑 bash 脚本？**
-EasyOps 会自动检测电脑上的 Git Bash 和 WSL（Windows 的 Linux 子系统），装了其中之一就能直接运行常见的 bash 脚本。你也可以在新建或编辑脚本时单独指定运行方式，或在设置里添加自定义路径。它不适合用来运行 `.bat` 或 PowerShell 脚本。
+Scriptman 会自动检测电脑上的 Git Bash 和 WSL（Windows 的 Linux 子系统），装了其中之一就能直接运行常见的 bash 脚本。你也可以在新建或编辑脚本时单独指定运行方式，或在设置里添加自定义路径。它不适合用来运行 `.bat` 或 PowerShell 脚本。
 
 **点了运行，终端怎么安静了好几秒？**
 每次新开终端时，软件都会先加载你终端的个人启动配置（比如自动切换 Node 版本的 nvm 等工具）。如果这些配置比较重，可能要等上五六秒才出现命令提示符并开始跑，稍等一下即可，不是卡死。
@@ -119,9 +119,11 @@ EasyOps 会自动检测电脑上的 Git Bash 和 WSL（Windows 的 Linux 子系�
 
 | 平台 | 数据文件夹位置 |
 |------|----------------|
-| macOS | `~/Library/Application Support/easyops/` |
-| Windows | `%APPDATA%\easyops\`（可直接把这段粘到资源管理器地址栏回车） |
-| Linux | `~/.config/easyops/` |
+| macOS | `~/Library/Application Support/scriptman/` |
+| Windows | `%APPDATA%\scriptman\`（可直接把这段粘到资源管理器地址栏回车） |
+| Linux | `~/.config/scriptman/` |
+
+从旧版 EasyOps 升级过来的用户不用手动搬：首次启动新版会自动把旧 `easyops` 数据目录整体迁移到上面的 `scriptman` 位置（含脚本、设置和网页登录态）。
 
 </details>
 

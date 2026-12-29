@@ -44,7 +44,7 @@ beforeEach(() => {
     scripts: {} as never,
     settings: { get: () => ({ language: 'zh' }) } as never,
     getWindow: () => null,
-    repoUrl: 'https://github.com/bynow2code/easy-ops'
+    repoUrl: 'https://github.com/bynow2code/scriptman'
   })
 })
 

@@ -3,7 +3,9 @@ import { create } from 'zustand'
 import { isLanguagePreference, resolveLocale, type LanguagePreference, type ResolvedLocale } from '../../../shared/locale'
 import { en, zh, type MessageKey } from './messages'
 
-export const LOCALE_CACHE_KEY = 'easyops-locale'
+export const LOCALE_CACHE_KEY = 'scriptman-locale'
+/** 旧版 EasyOps 写入的语言缓存键,仅作首次读取回退 */
+const LEGACY_LOCALE_CACHE_KEY = 'easyops-locale'
 
 export type TFunction = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -45,7 +47,7 @@ export function tNow(key: MessageKey, vars?: Record<string, string | number>): s
 /** 启动首帧前用上次解析出的 locale 预填(减少英文界面闪一下中文的概率) */
 export function hydrateLocaleFromCache(): void {
   try {
-    const cached = window.localStorage.getItem(LOCALE_CACHE_KEY)
+    const cached = window.localStorage.getItem(LOCALE_CACHE_KEY) ?? window.localStorage.getItem(LEGACY_LOCALE_CACHE_KEY)
     if (cached === 'zh' || cached === 'en') useI18nStore.setState({ locale: cached })
   } catch {
     // localStorage 不可用不影响使用

@@ -62,9 +62,9 @@ vi.mock('node:child_process', () => ({
 import { createMacUpdater } from '../../src/main/updater/mac'
 
 // 与 mac.ts 现行地址拼装规则一致:非 API 的 latest-mac.yml + releases/download/v<版本>/<文件>
-const MANIFEST_URL = 'https://github.com/bynow2code/easy-ops/releases/latest/download/latest-mac.yml'
-const ZIP_X64 = 'https://github.com/bynow2code/easy-ops/releases/download/v9.9.9/EasyOps-9.9.9-x64.zip'
-const ZIP_ARM64 = 'https://github.com/bynow2code/easy-ops/releases/download/v9.9.9/EasyOps-9.9.9-arm64.zip'
+const MANIFEST_URL = 'https://github.com/bynow2code/scriptman/releases/latest/download/latest-mac.yml'
+const ZIP_X64 = 'https://github.com/bynow2code/scriptman/releases/download/v9.9.9/EasyOps-9.9.9-x64.zip'
+const ZIP_ARM64 = 'https://github.com/bynow2code/scriptman/releases/download/v9.9.9/EasyOps-9.9.9-arm64.zip'
 
 function streamedResponse(bytes: Buffer, chunkSize: number): Response {
   const body = new ReadableStream<Uint8Array>({

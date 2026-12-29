@@ -1,5 +1,4 @@
-appId: com.easyops.app
-productName: EasyOps
+appId: com.scriptman.app
 copyright: Copyright © 2026 bynow2code
 
 directories:
@@ -24,7 +23,7 @@ electronDownload:
 publish:
   provider: github
   owner: bynow2code
-  repo: easy-ops
+  repo: scriptman
   # 用 draft 模式上传到 CI 预先建好的草稿 Release(getOrCreateRelease 命中 release.draft 直接返回并复用),
   # 等 verify-release 核对完三平台清单与引用资产后,由 CI 最后一步 gh release edit --draft=false 统一转正。
   # 这样任何一个平台构建失败都不会让残缺 Release 成为公开 latest。若误配成已发布的 Release,
@@ -53,6 +52,10 @@ win:
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 
 nsis:
+  # 对外 appId 已换为 com.scriptman.app,但 NSIS 的卸载键与安装目录注册表键由 guid 派生(NsisTarget.js:157-163,
+  # multiUser.nsh 里 INSTALL_REGISTRY_KEY="Software\${APP_GUID}"、升级时从 InstallLocation 读取旧目录)。
+  # 钉住旧 EasyOps(com.easyops.app)算出的 GUID 后,Windows 静默原地升级会复用旧安装目录并替换旧文件,不装成两套。
+  guid: 90a87634-df01-505c-9db5-0c476eeb41a5
   oneClick: true
   perMachine: false
   allowToChangeInstallationDirectory: false
@@ -69,8 +72,8 @@ linux:
   icon: build/icons
   category: Development
   # 让安装进系统的 .desktop 跟随 package.json 的 desktopName。缺了它,Electron 会把
-  # app_id / WM_CLASS 取成 desktopName(缺省 <name>.desktop → "easyops"),而这里生成的
-  # StartupWMClass 会 fallback 到 productName("EasyOps")—— 大小写不一致,桌面环境就
+  # app_id / WM_CLASS 取成 desktopName(缺省 <name>.desktop → "scriptman"),而这里生成的
+  # StartupWMClass 会 fallback 到 productName("Scriptman")—— 大小写不一致,桌面环境就
   # 关联不上运行中的窗口,任务栏读不到 .desktop 里的 Icon=。
   syncDesktopName: true
   # AppImage 是便携格式:它的 AppRun 只设 PATH/LD_LIBRARY_PATH 然后 exec,不会把
@@ -85,11 +88,11 @@ linux:
   # 用 .metainfo.xml 后缀而不用 .appdata.xml 是刻意的:AppImageHub 只对 *appdata.xml 跑 appstreamcli
   # validate-tree 与 convert,.metainfo.xml 只走 xmlstarlet 读 <screenshots> 与 <project_license>,零额外校验风险。
   extraFiles:
-    - from: build/appimage/metainfo/easyops.metainfo.xml
-      to: usr/share/metainfo/easyops.metainfo.xml
+    - from: build/appimage/metainfo/scriptman.metainfo.xml
+      to: usr/share/metainfo/scriptman.metainfo.xml
   # deb 包必须有 maintainer,而 package.json 的 author 没有邮箱。
   # 用 GitHub noreply 身份而非个人邮箱:此字段会写进 deb/rpm 控制信息并随公开 Release 分发
-  maintainer: EasyOps <bynow2code@users.noreply.github.com>
+  maintainer: Scriptman <bynow2code@users.noreply.github.com>
   target:
     - target: AppImage
       arch: [x64]

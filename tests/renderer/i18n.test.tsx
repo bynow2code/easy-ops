@@ -7,6 +7,7 @@ import { ThemeProvider } from '../../src/renderer/src/theme/provider'
 import {
   LOCALE_CACHE_KEY,
   applyLanguage,
+  hydrateLocaleFromCache,
   syncLanguageFromSettings,
   tNow,
   useI18nStore
@@ -34,7 +35,7 @@ function installMockApi(settings: Settings, localeTag: string) {
     app: {
       info: vi.fn(async () => ({
         version: '0.10.3',
-        repo: 'https://github.com/bynow2code/easy-ops',
+        repo: 'https://github.com/bynow2code/scriptman',
         platform: 'linux',
         packaged: true,
         locale: localeTag
@@ -251,5 +252,13 @@ describe("默认 auto(中文系统中文、非中文英文兜底)", () => {
     expect(completionsFor('cd')[0].detail).toBe('切换目录')
     applyLanguage('en', 'zh-CN')
     expect(completionsFor('cd')[0].detail).toBe('Change directory')
+  })
+
+  it('语言本地缓存换用 scriptman-locale 键时仍能读到旧的 easyops-locale 缓存值', () => {
+    window.localStorage.clear()
+    window.localStorage.setItem('easyops-locale', 'zh')
+    useI18nStore.setState({ locale: 'en' })
+    hydrateLocaleFromCache()
+    expect(useI18nStore.getState().locale).toBe('zh')
   })
 })

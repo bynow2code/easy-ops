@@ -86,7 +86,7 @@ describe('网页面板', () => {
 
     await waitFor(() => expect(webviewEl()).not.toBeNull())
     expect(webviewEl()?.getAttribute('src')).toBe('https://chat.deepseek.com/')
-    expect(webviewEl()?.getAttribute('partition')).toBe('persist:easyops-web-deepseek')
+    expect(webviewEl()?.getAttribute('partition')).toBe('persist:scriptman-web-deepseek')
   })
 
   it('折叠只隐藏不卸载 —— 重新展开不会重新加载页面、丢上下文', async () => {
@@ -130,7 +130,7 @@ describe('网页面板', () => {
     fireEvent.click(doubao)
 
     await waitFor(() => expect(webviewEl()?.getAttribute('src')).toBe('https://www.doubao.com/chat/'))
-    expect(webviewEl()?.getAttribute('partition')).toBe('persist:easyops-web-doubao')
+    expect(webviewEl()?.getAttribute('partition')).toBe('persist:scriptman-web-doubao')
     expect(api.settings.update).toHaveBeenCalledWith({ webPanelSiteId: 'doubao' })
   })
 

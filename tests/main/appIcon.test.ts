@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveAppIcon } from '../../src/main/appIcon'
+import { render, encodeIcns } from '../../scripts/gen-app-icon.mjs'
 
 /**
  * 这段判断依赖「平台 × 是否打包」两维,而打包后的行为**无法在开发机上回归**
@@ -77,5 +78,55 @@ describe('Linux 图标集', () => {
     const yml = readFileSync(join(process.cwd(), 'electron-builder.yml'), 'utf8')
     const linuxBlock = yml.slice(yml.indexOf('\nlinux:'))
     expect(linuxBlock).toMatch(/^\s+icon:\s*build\/icons\s*$/m)
+  })
+})
+
+describe('图标渲染与跨平台 .icns 打包', () => {
+  const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+  it('render 输出可复现的指定尺寸 PNG', () => {
+    const a = render(64)
+    expect(a.subarray(0, 8)).toEqual(PNG_SIG)
+    expect(a.readUInt32BE(16)).toBe(64)
+    expect(a.readUInt32BE(20)).toBe(64)
+    expect(render(64)).toEqual(a)
+  })
+
+  it('encodeIcns 把各档 PNG 打包为合法 ICNS 容器(头 icns + 总长正确 + 每块为 PNG)', () => {
+    const p128 = render(128)
+    const icns = encodeIcns([{ type: 'ic07', png: p128 }])
+    expect(icns.toString('ascii', 0, 4)).toBe('icns')
+    expect(icns.readUInt32BE(4)).toBe(icns.length)
+    expect(icns.toString('ascii', 8, 12)).toBe('ic07')
+    expect(icns.readUInt32BE(12)).toBe(p128.length + 8)
+    expect(icns.subarray(16, 24)).toEqual(PNG_SIG)
+  })
+
+  it('仓库里的 build/icon.icns 已由跨平台打包同步更新,含标准 PNG 尺寸块', () => {
+    const icns = readFileSync(join(process.cwd(), 'build', 'icon.icns'))
+    expect(icns.toString('ascii', 0, 4)).toBe('icns')
+    expect(icns.readUInt32BE(4)).toBe(icns.length)
+    let pos = 8
+    const types: string[] = []
+    let maxW = 0
+    while (pos < icns.length) {
+      const type = icns.toString('ascii', pos, pos + 4)
+      const len = icns.readUInt32BE(pos + 4)
+      expect(len).toBeGreaterThanOrEqual(8)
+      expect(icns.subarray(pos + 8, pos + 16)).toEqual(PNG_SIG)
+      types.push(type)
+      const w = icns.readUInt32BE(pos + 8 + 16)
+      maxW = Math.max(maxW, w)
+      pos += len
+    }
+    expect(maxW).toBe(1024)
+    for (const t of ['ic07', 'ic09', 'ic10']) expect(types).toContain(t)
+  })
+
+  it('build/icon.ico 已生成且为合法 ICO 头', () => {
+    const ico = readFileSync(join(process.cwd(), 'build', 'icon.ico'))
+    expect(ico.readUInt16LE(0)).toBe(0)
+    expect(ico.readUInt16LE(2)).toBe(1)
+    expect(ico.readUInt16LE(4)).toBeGreaterThan(0)
   })
 })

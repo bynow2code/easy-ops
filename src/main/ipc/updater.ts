@@ -79,7 +79,7 @@ export function registerUpdaterIpc(
             emit({ status: 'error', message: mt('updater.installNotCompleted', loc()) })
           }
           const detail = lastEvent?.status === 'error' ? lastEvent.message : mt('updater.installNotCompleted', loc())
-          void dialog.showMessageBox({ type: 'error', title: 'EasyOps', message: detail }).catch(() => undefined)
+          void dialog.showMessageBox({ type: 'error', title: 'Scriptman', message: detail }).catch(() => undefined)
           return
         }
         installState = 'done'
@@ -91,7 +91,7 @@ export function registerUpdaterIpc(
         installState = 'idle'
         emit({ status: 'error', message })
         ensureWindow?.()
-        void dialog.showMessageBox({ type: 'error', title: 'EasyOps', message }).catch(() => undefined)
+        void dialog.showMessageBox({ type: 'error', title: 'Scriptman', message }).catch(() => undefined)
       })
   })
 

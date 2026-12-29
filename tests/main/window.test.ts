@@ -91,6 +91,11 @@ describe('createMainWindow 的 webview 安全闸门', () => {
     expect(attachWebview({}, 'http://192.168.1.10:8080').prevented).toBe(false)
   })
 
+  it('窗口标题使用新品牌名 Scriptman', () => {
+    createMainWindow()
+    expect(instances[0].options.title).toBe('Scriptman')
+  })
+
   it('主窗口本身保持 contextIsolation 开、nodeIntegration 关,且开启 sandbox', () => {
     createMainWindow()
     const webPreferences = instances[0].options.webPreferences as Record<string, unknown>

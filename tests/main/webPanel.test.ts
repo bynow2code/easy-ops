@@ -112,7 +112,7 @@ describe('resolveWebPanelSite / webPanelPartition', () => {
   })
 
   it('每个站点一个独立持久化分区', () => {
-    expect(webPanelPartition('deepseek')).toBe('persist:easyops-web-deepseek')
+    expect(webPanelPartition('deepseek')).toBe('persist:scriptman-web-deepseek')
   })
 
   it('新站点 id 合法且不重复', () => {

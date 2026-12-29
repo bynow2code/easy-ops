@@ -90,7 +90,7 @@ describe('mac 更新器检查与下载清单', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const url = String(fetchMock.mock.calls[0][0])
-    expect(url).toBe('https://github.com/bynow2code/easy-ops/releases/latest/download/latest-mac.yml')
+    expect(url).toBe('https://github.com/bynow2code/scriptman/releases/latest/download/latest-mac.yml')
     expect(url).not.toContain('api.github.com')
     expect(events).toContainEqual({ status: 'available', version: '0.9.9' })
   })
@@ -122,7 +122,7 @@ describe('mac 更新器检查与下载清单', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
     expect(String(fetchMock.mock.calls[1][0])).toBe(
-      `https://github.com/bynow2code/easy-ops/releases/download/v0.9.9/EasyOps-0.9.9-${arch}.zip`
+      `https://github.com/bynow2code/scriptman/releases/download/v0.9.9/EasyOps-0.9.9-${arch}.zip`
     )
   })
 

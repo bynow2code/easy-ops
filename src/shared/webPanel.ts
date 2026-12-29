@@ -155,7 +155,7 @@ export function resolveWebPanelSite(sites: WebPanelSite[], siteId: string): WebP
  * 前缀带应用名,避免用户哪天同时开两个 Electron 应用时分区名撞车。
  */
 export function webPanelPartition(siteId: string): string {
-  return `persist:easyops-web-${siteId}`
+  return `persist:scriptman-web-${siteId}`
 }
 
 /** 新增站点的 id:时间戳 + 随机后缀,足够避开同毫秒连点两次 */
