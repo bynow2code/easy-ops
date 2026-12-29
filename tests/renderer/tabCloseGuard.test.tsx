@@ -49,7 +49,10 @@ beforeEach(() => {
   installJsdomShims()
   api = {
     // update 返回脚本本身;个别用例会覆写实现
-    update: vi.fn(async () => s1),
+    update: vi.fn(async (id: string, patch: { content?: string }) => {
+      const base = id === 's2' ? s2 : s1
+      return { ...base, ...patch }
+    }),
     list: vi.fn(async () => [s1, s2])
   }
   ;(window as unknown as { api: unknown }).api = {
@@ -225,6 +228,27 @@ describe('始终丢弃勾选(会话级)', () => {
     expect(state().contentDrafts).toEqual({})
     expect(api.update).not.toHaveBeenCalled()
     expect(isModalClosed()).toBe(true)
+  })
+
+  it('勾选后点「保存更改」:当前页签被保存,但绝不开启「始终丢弃」,下一个脏页签仍弹窗确认', async () => {
+    renderGuarded({
+      drafts: { s1: 'echo v1', s2: 'echo v2' },
+      openTabs: ['s1', 's2'],
+      selectedScriptId: 's1'
+    })
+    fireEvent.click(closeTabButton('脚本-s1'))
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '保存更改' }))
+
+    await waitFor(() => expect(state().openTabs).toEqual(['s2']))
+    expect(api.update).toHaveBeenCalledWith('s1', { content: 'echo v1' })
+    expect(state().alwaysDiscardTabClose).toBe(false)
+
+    // 再关 s2:必须重新弹窗,不能静默丢掉 s2 的草稿
+    fireEvent.click(closeTabButton('脚本-s2'))
+    await waitFor(() => expect(isModalClosed()).toBe(false))
+    expect(state().openTabs).toEqual(['s2'])
+    expect(state().contentDrafts).toEqual({ s2: 'echo v2' })
   })
 
   it('勾选后点 Cancel:偏好不生效,再关仍是弹窗确认', async () => {

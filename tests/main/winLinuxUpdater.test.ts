@@ -105,10 +105,17 @@ describe('Linux 更新安装与重启', () => {
     expect(updater.autoInstallOnAppQuit).toBe(false)
   })
 
-  it('只换文件不自己拉起:install(false, false),不调用会自拉起的 quitAndInstall', () => {
-    createWinLinuxUpdater(() => undefined).install()
+  it('只换文件不自己拉起:install(false, false),不调用会自拉起的 quitAndInstall,成功返回 true', () => {
+    expect(createWinLinuxUpdater(() => undefined).install()).toBe(true)
     expect(installMock).toHaveBeenCalledWith(false, false)
     expect(quitAndInstallMock).not.toHaveBeenCalled()
+  })
+
+  it('Windows 分支调用 quitAndInstall 并返回 true(允许 will-quit 放行退出)', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    expect(createWinLinuxUpdater(() => undefined).install()).toBe(true)
+    expect(quitAndInstallMock).toHaveBeenCalledTimes(1)
+    expect(installMock).not.toHaveBeenCalled()
   })
 
   it('先释放单实例锁再换文件,换文件后同步调 systemd-run 拉起新版本路径', () => {
@@ -150,10 +157,12 @@ describe('Linux 更新安装与重启', () => {
     expect(args[args.length - 1]).toBe('/opt/EasyOps/easyops')
   })
 
-  it('安装失败(install 返回 false)时什么都不拉起,不启动旧版本', () => {
+  it('安装失败(install 返回 false)时什么都不拉起,install() 返回 false 且发出 error 事件(不留下旧的 downloaded 误导用户)', () => {
     installMock.mockImplementationOnce(() => false)
-    createWinLinuxUpdater(() => undefined).install()
+    const events: Array<{ status: string; message?: string }> = []
+    expect(createWinLinuxUpdater((e) => events.push(e)).install()).toBe(false)
 
+    expect(events.some((e) => e.status === 'error')).toBe(true)
     expect(execFileSync).not.toHaveBeenCalled()
     expect(spawn).not.toHaveBeenCalled()
     expect(releaseSingleInstanceLock).not.toHaveBeenCalled()

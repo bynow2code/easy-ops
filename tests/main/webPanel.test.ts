@@ -216,6 +216,25 @@ describe('旧预设残留清理', () => {
     expect(store.get().webPanelSites.map((s) => s.id)).toEqual(['deepseek', 'doubao'])
   })
 
+  it('新预设默认名称为英文 Doubao;老配置里未改名的「豆包」读盘时迁移为 Doubao,用户改过的名字不动', () => {
+    expect(defaultWebPanelSites().map((s) => s.name)).toEqual(['DeepSeek', 'Doubao'])
+
+    const { store } = makeStore({ webPanelSites: FULL })
+    expect(store.get().webPanelSites.find((s) => s.id === 'doubao')?.name).toBe('Doubao')
+
+    const custom = makeStore({
+      webPanelSites: [{ id: 'doubao', name: '我的豆包', url: 'https://www.doubao.com/chat/' }]
+    })
+    expect(custom.store.get().webPanelSites[0].name).toBe('我的豆包')
+
+    // 导入路径同样把旧预设名迁移成英文
+    const imported = filterPortableSettings(
+      { webPanelSites: [{ id: 'doubao', name: '豆包', url: 'https://www.doubao.com/chat/' }] } as Settings,
+      { exists: () => true, knownShellIds: [] }
+    )
+    expect(imported.settings.webPanelSites[0].name).toBe('Doubao')
+  })
+
   it('选中项正是被剔除的站点时回落到首项', () => {
     const { store } = makeStore({ webPanelSites: FULL, webPanelSiteId: 'kimi' })
     expect(store.get().webPanelSiteId).toBe('deepseek')

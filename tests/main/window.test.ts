@@ -4,6 +4,7 @@ interface FakeWebContents {
   listeners: Map<string, (...args: unknown[]) => void>
   on: (event: string, fn: (...args: unknown[]) => void) => void
   setWindowOpenHandler: (fn: (args: { url: string }) => unknown) => void
+  getURL: () => string
 }
 
 vi.mock('electron', () => {
@@ -20,7 +21,8 @@ vi.mock('electron', () => {
         on: (event, fn) => {
           this.webContents.listeners.set(event, fn)
         },
-        setWindowOpenHandler: () => undefined
+        setWindowOpenHandler: () => undefined,
+        getURL: () => 'file:///app/index.html'
       }
       instances.push({ options: this.options, wc: this.webContents })
     }
@@ -89,10 +91,25 @@ describe('createMainWindow 的 webview 安全闸门', () => {
     expect(attachWebview({}, 'http://192.168.1.10:8080').prevented).toBe(false)
   })
 
-  it('主窗口本身保持 contextIsolation 开、nodeIntegration 关', () => {
+  it('主窗口本身保持 contextIsolation 开、nodeIntegration 关,且开启 sandbox', () => {
     createMainWindow()
     const webPreferences = instances[0].options.webPreferences as Record<string, unknown>
     expect(webPreferences.contextIsolation).toBe(true)
     expect(webPreferences.nodeIntegration).toBe(false)
+    expect(webPreferences.sandbox).toBe(true)
+  })
+
+  it('拦截跳转到外部 URL 的导航,放行当前页面自身 URL 的重载(不拦死 location.reload / dev HMR)', () => {
+    createMainWindow()
+    const fn = instances[0].wc.listeners.get('will-navigate')!
+    expect(fn).toBeDefined()
+
+    let externalPrevented = false
+    fn({ preventDefault: () => { externalPrevented = true } }, 'https://evil.example.com/')
+    expect(externalPrevented).toBe(true)
+
+    let reloadPrevented = false
+    fn({ preventDefault: () => { reloadPrevented = true } }, 'file:///app/index.html')
+    expect(reloadPrevented).toBe(false)
   })
 })

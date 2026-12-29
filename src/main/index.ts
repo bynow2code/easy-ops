@@ -90,7 +90,10 @@ if (!gotLock) {
         scripts: scriptsStore,
         settings: settingsStore,
         getWindow: () => mainWindow,
-        repoUrl: REPO_URL
+        repoUrl: REPO_URL,
+        ensureWindow: () => {
+          if (!mainWindow || mainWindow.isDestroyed()) spawnMainWindow()
+        }
       })
 
       const tempDir = os.tmpdir()

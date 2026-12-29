@@ -118,7 +118,8 @@ async function cleanupStaleWorkDirs(): Promise<void> {
 export interface MacUpdaterHandle {
   check: () => Promise<void>
   download: () => Promise<void>
-  install: () => Promise<void>
+  /** 返回 true 表示替换脚本已 spawn(可以退出);false 表示未安装,调用方不应退出应用 */
+  install: () => Promise<boolean>
 }
 
 export function createMacUpdater(
@@ -282,11 +283,12 @@ export function createMacUpdater(
         try {
           if (!pendingRelease) {
             emit({ status: 'error', message: t('updater.checkFirst') })
-            return
+            return false
           }
           if (!extractedAppPath || !workDir) {
+            emit({ status: 'error', message: t('updater.downloadMissing') })
             await openReleasePage(pendingRelease.htmlUrl)
-            return
+            return false
           }
 
           // spawn 替换脚本前确认解压产物还在:workDir 可能被下一轮清理或已被删,
@@ -296,7 +298,7 @@ export function createMacUpdater(
           } catch {
             emit({ status: 'error', message: t('updater.downloadMissing') })
             await openReleasePage(pendingRelease.htmlUrl)
-            return
+            return false
           }
 
           const appPath = deriveAppPath(app.getAppPath())
@@ -310,7 +312,7 @@ export function createMacUpdater(
               message: t('updater.cannotAutoInstall')
             })
             await openReleasePage(pendingRelease.htmlUrl)
-            return
+            return false
           }
 
           // 先清掉旧的失败现场,避免下次启动把上一次的错误当成这次的
@@ -333,12 +335,14 @@ export function createMacUpdater(
 
           const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
           child.unref()
-          // 不在这里自行 app.quit():返回 Promise 给调用方,由调用方确认脚本已 spawn 后再统一退出
+          // 不在这里自行 app.quit():返回 true 给调用方,由调用方确认脚本已 spawn 后再统一退出
+          return true
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err)
           console.error('[EasyOps] 安装更新失败:', detail)
           emit({ status: 'error', message: t('updater.installFailed', { detail }) })
           if (pendingRelease) await openReleasePage(pendingRelease.htmlUrl).catch(() => undefined)
+          return false
         }
       })()
     }

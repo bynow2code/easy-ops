@@ -27,7 +27,7 @@ export interface ScriptsStore {
   listScripts: () => Script[]
   listGroups: () => Group[]
   createScript: (input: CreateScriptInput) => Script
-  duplicateScript: (id: string) => Script
+  duplicateScript: (id: string, content?: string) => Script
   updateScript: (id: string, patch: ScriptPatch) => Script
   deleteScript: (id: string) => void
   reorderScripts: (ids: string[]) => void
@@ -199,11 +199,15 @@ export function createScriptsStore(
       return script
     },
 
-    duplicateScript(id) {
+    duplicateScript(id, contentOverride) {
       const data = state()
       const ordered = normalizeOrder(data.scripts)
       const index = ordered.findIndex((s) => s.id === id)
       if (index === -1) throw new Error(mt('scripts.notFound', loc(), { id }))
+      if (contentOverride !== undefined) {
+        const contentCheck = validateScriptContent(contentOverride, loc())
+        if (!contentCheck.ok) throw new Error(contentCheck.message)
+      }
 
       const source = ordered[index]
       const suffix = mt('scripts.copySuffix', loc())
@@ -223,7 +227,7 @@ export function createScriptsStore(
       const copy: Script = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         name,
-        content: source.content,
+        content: contentOverride ?? source.content,
         groupId: source.groupId,
         shellId: source.shellId,
         order: insertAt,

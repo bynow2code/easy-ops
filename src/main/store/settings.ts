@@ -9,6 +9,7 @@ import {
   DEFAULT_WEB_PANEL_RATIO,
   defaultWebPanelSites,
   dropLegacyPresetSites,
+  migrateWebPanelPresetNames,
   normalizeWebPanelSites,
   resolveWebPanelSite
 } from '../../shared/webPanel'
@@ -63,7 +64,7 @@ function sanitizeWebPanelFields(
   source: Partial<Settings>
 ): Pick<Settings, 'webPanelSites' | 'webPanelSiteId' | 'webPanelOpen' | 'webPanelRatio'> {
   const sites = Array.isArray(source.webPanelSites)
-    ? dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites))
+    ? migrateWebPanelPresetNames(dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites)))
     : defaultWebPanelSites()
   return {
     webPanelSites: sites,

@@ -38,17 +38,27 @@ export const WEB_PANEL_MIN_CONTENT_HEIGHT = 240
  * 首次启动的预设站点。
  * 内置项和自定义项走完全相同的增删改链路 —— 用户把某个不用的删掉也合法,
  * 所以它们只是默认值,不是"不可删除的固定项".
- * 注意:这只影响全新的配置;已经落盘的 settings.json 不会被改动(删用户已存的
- * 站点属于破坏性迁移),想精简就在「管理站点」里手动删。
+ * 注意:默认列表本身只影响全新的配置;已落盘的旧默认名由下方的 migrateWebPanelPresetNames
+ * 在读盘/导入时迁移(只改从未改名的预设名,不删用户站点)。
  */
 export const WEB_PANEL_PRESET_SITES: readonly WebPanelSite[] = [
   { id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com/' },
-  { id: 'doubao', name: '豆包', url: 'https://www.doubao.com/chat/' }
+  { id: 'doubao', name: 'Doubao', url: 'https://www.doubao.com/chat/' }
 ]
 
 /** 预设站点的副本:常量数组对外只读,调用方拿到的是新对象,改不到源数据 */
 export function defaultWebPanelSites(): WebPanelSite[] {
   return WEB_PANEL_PRESET_SITES.map((site) => ({ ...site }))
+}
+
+/**
+ * 预设展示名迁移:把旧版内置预设名「豆包」统一迁移为英文 `Doubao`。
+ * 只在读盘与配置导入路径调用(不放写盘路径),用户自己改过的名字(如「我的豆包」)保持不动。
+ */
+export function migrateWebPanelPresetNames(sites: WebPanelSite[]): WebPanelSite[] {
+  return sites.map((site) =>
+    site.id === 'doubao' && site.name === '豆包' ? { ...site, name: 'Doubao' } : site
+  )
 }
 
 /**

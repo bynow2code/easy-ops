@@ -46,6 +46,27 @@ export function resolveShiftAnchor(
   return flatOrder.includes(anchorId) ? anchorId : null
 }
 
+/**
+ * Ctrl/Cmd 单击后的下一个多选集合。
+ * 空选区且非主动清空时把详情选中的行一并播种 —— 但仅限它仍可见(visibleIds 中):
+ * 否则目录折叠后 Ctrl 点另一行会把藏在折叠目录里的旧选中行偷偷拉回多选。
+ */
+export function nextCtrlSelection(
+  prevIds: ReadonlySet<string>,
+  clickedId: string,
+  detailSelectedId: string | null,
+  visibleIds: ReadonlySet<string>,
+  cleared: boolean
+): Set<string> {
+  const base =
+    !cleared && prevIds.size === 0 && detailSelectedId !== null && visibleIds.has(detailSelectedId)
+      ? new Set<string>([detailSelectedId])
+      : new Set(prevIds)
+  if (base.has(clickedId)) base.delete(clickedId)
+  else base.add(clickedId)
+  return base
+}
+
 import type { ResolvedLocale } from '../../../shared/locale'
 
 export interface BatchDeletePlan {

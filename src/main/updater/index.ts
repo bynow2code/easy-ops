@@ -7,7 +7,7 @@ export type { UpdateEvent }
 export interface Updater {
   check: () => Promise<void>
   download: () => Promise<void>
-  install: () => void | Promise<void>
+  install: () => boolean | Promise<boolean>
 }
 
 export function createUpdater(

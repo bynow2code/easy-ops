@@ -75,6 +75,24 @@ export function groupAncestorIds(groups: Group[], id: string | null): string[] {
   return chain.reverse()
 }
 
+/** 某分组自身及其全部后代分组的 id 集合(级联删除影响面;成环脏数据也能终止) */
+export function groupSubtreeIds(groups: Group[], rootId: string): Set<string> {
+  const childrenOf = new Map<string | null, string[]>()
+  for (const g of groups) {
+    const key = g.parentId ?? null
+    childrenOf.set(key, [...(childrenOf.get(key) ?? []), g.id])
+  }
+  const result = new Set<string>()
+  const stack = [rootId]
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    if (result.has(cur)) continue
+    result.add(cur)
+    stack.push(...(childrenOf.get(cur) ?? []))
+  }
+  return result
+}
+
 /** 所有"带子分组"的分组 id —— 搜索态下用它们把整棵树摊开,保证命中项一定可见 */
 export function groupParentIds(groups: Group[]): string[] {
   const withChild = new Set<string>()

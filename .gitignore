@@ -2,6 +2,9 @@ node_modules/
 out/
 dist/
 release/
+/client/
+/server/
+/easyops-mac-tmp-*/
 .DS_Store
 *.log
 electron.vite.config*.mjs

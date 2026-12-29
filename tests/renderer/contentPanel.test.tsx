@@ -126,9 +126,11 @@ describe('内容面板', () => {
     fireEvent.change(screen.getByTestId('editor'), { target: { value: 'echo changed & more' } })
     resolveUpdate({ ...script, content: 'echo changed' })
 
-    // 等 save 走到 reload(list 被调用),再冲刷微任务让 clearContentDraft(若会执行)落地,
+    // 等 save 用 update 返回值更新 store 内脚本,再冲刷微任务让 clearContentDraft(若会执行)落地,
     // 然后断言「终态」——不能用 waitFor 直接等草稿值,它会在保存流程跑完前被中间态骗过
-    await waitFor(() => expect(api.scripts.list).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(useAppStore.getState().scripts.find((s) => s.id === 's1')?.content).toBe('echo changed')
+    )
     await act(async () => {})
 
     // 保存只应落定「保存时的值」;飞行期间的新输入必须留在草稿里

@@ -22,7 +22,7 @@ export function TerminalView({
 }: {
   runId: string
   active: boolean
-  onRegisterWriter: (runId: string, writer: (chunk: string) => void) => void
+  onRegisterWriter: (runId: string, writer: ((chunk: string) => void) | null) => void
   /**
    * 注册/注销「读取最近输出」的句柄(null = 注销)。终端卡片的「复制上下文问 AI」用它取文本。
    * ⚠️ 调用方必须用 useCallback 稳住这个函数:它是下方 main effect 的依赖,
@@ -133,6 +133,7 @@ export function TerminalView({
       observer.disconnect()
       inputDisposable.dispose()
       // 先注销句柄再销毁 term:中间没有窗口期,读到的要么是活的终端,要么什么都没有
+      onRegisterWriter(runId, null)
       onRegisterReader?.(runId, null)
       term.dispose()
       termRef.current = null

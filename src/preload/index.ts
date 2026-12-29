@@ -1,4 +1,4 @@
-import { clipboard, contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import type { Group, Script, Settings, ShellInfo } from '../shared/types'
 
 const api = {
@@ -16,10 +16,11 @@ const api = {
     quit: (): Promise<void> => ipcRenderer.invoke('app:quit')
   },
   clipboard: {
-    // 终端「复制选中内容」用。走 Electron 的 clipboard 而不是 navigator.clipboard:
-    // 渲染层跑在 file:// 下,Web Clipboard 的写入要安全上下文 + 权限,失败还只能静默吞掉;
-    // 这个模块同步写、无权限概念,按键触发即可靠落地
-    writeText: (text: string): void => clipboard.writeText(text)
+    // 终端「复制选中内容」用:主窗口开启 sandbox 后 preload 不能直接调 clipboard 模块,
+    // 转由主进程 IPC 写剪贴板(避开 navigator.clipboard 在 file:// 下的权限与上下文限制)
+    writeText: (text: string): void => {
+      ipcRenderer.send('clipboard:writeText', text)
+    }
   },
   win: {
     // 自绘标题栏(titleBarStyle: 'hidden')的窗口控件;macOS 用系统红绿灯,不消费这些
@@ -36,7 +37,8 @@ const api = {
       shellId: string | null
     }): Promise<Script> => ipcRenderer.invoke('script:create', input),
     update: (id: string, patch: Partial<Script>): Promise<Script> => ipcRenderer.invoke('script:update', { id, patch }),
-    duplicate: (id: string): Promise<Script> => ipcRenderer.invoke('script:duplicate', { id }),
+    duplicate: (id: string, content?: string): Promise<Script> =>
+      ipcRenderer.invoke('script:duplicate', content === undefined ? { id } : { id, content }),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('script:delete', { id }),
     reorder: (ids: string[]): Promise<void> => ipcRenderer.invoke('script:reorder', { ids })
   },

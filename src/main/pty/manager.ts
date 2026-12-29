@@ -29,12 +29,6 @@ export interface PtyManagerDeps {
   getLocale?: () => ResolvedLocale
 }
 
-export interface SessionSummary {
-  runId: string
-  scriptId: string
-  title: string
-}
-
 interface Session {
   runId: string
   scriptId: string
@@ -43,8 +37,10 @@ interface Session {
   tempFile: string
   dataDisposers: { dispose: () => void }[]
   exitDisposer: { dispose: () => void } | null
-  /** 注入脚本执行命令的兜底定时器;提示符出现或会话销毁时清掉 */
+  /** 注入脚本执行命令的兜底定时器;提示符确认或会话销毁时清掉 */
   commandTimer: ReturnType<typeof setTimeout> | null
+  /** 提示符候选确认窗口定时器;换行赶到取消候选或会话销毁时清掉 */
+  promptCheckTimer: ReturnType<typeof setTimeout> | null
 }
 
 export interface PtyManager {
@@ -54,7 +50,6 @@ export interface PtyManager {
   close: (runId: string) => Promise<void>
   closeAll: () => Promise<void>
   disposeAll: () => Promise<void>
-  list: () => SessionSummary[]
 }
 
 let counter = 0
@@ -67,11 +62,15 @@ function makeRunId(): string {
 /**
  * 提示符特征:主流交互 shell 的提示符都以这些字符收尾
  * (bash/zsh 的 $ #、fish 的 >、powershell/cmd 的 >、csh 的 %)。
+ * 只允许空格/制表符尾随、绝不含换行:真正的提示符停在当前行等输入不会换行,
+ * 而横幅里以 #/> 结尾的行通常带 \n,放开 \s 会把横幅误判成提示符提前注入。
  */
-const PROMPT_RE = /[$#%>]\s*$/
+const PROMPT_RE = /[$#%>][ \t]*$/
 
 /** 兜底注入时限:非标准提示符(如自定义 powerline)时不能永远等下去 */
 const PROMPT_WAIT_MS = 3000
+/** 提示符候选确认窗口:防横幅行尾 #/> 与换行符被切在两段时把前半段当成提示符 */
+const PROMPT_CONFIRM_MS = 60
 
 export function createPtyManager(deps: PtyManagerDeps): PtyManager {
   const getLocale = deps.getLocale ?? (() => 'zh' as const)
@@ -79,14 +78,22 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
 
   const titles = (): string[] => Array.from(sessions.values()).map((s) => s.title)
 
-  const destroy = async (session: Session): Promise<void> => {
-    // 只停掉数据转发;exit 监听保留,让 kill 触发的真实 exit 事件仍能到达渲染层
-    session.dataDisposers.forEach((d) => d.dispose())
-    session.dataDisposers = []
+  const clearTimers = (session: Session): void => {
     if (session.commandTimer) {
       clearTimeout(session.commandTimer)
       session.commandTimer = null
     }
+    if (session.promptCheckTimer) {
+      clearTimeout(session.promptCheckTimer)
+      session.promptCheckTimer = null
+    }
+  }
+
+  const destroy = async (session: Session): Promise<void> => {
+    // 只停掉数据转发;exit 监听保留,让 kill 触发的真实 exit 事件仍能到达渲染层
+    session.dataDisposers.forEach((d) => d.dispose())
+    session.dataDisposers = []
+    clearTimers(session)
     try {
       session.pty.write('\x03')
     } catch {
@@ -136,7 +143,8 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
         tempFile,
         dataDisposers: [],
         exitDisposer: null,
-        commandTimer: null
+        commandTimer: null,
+        promptCheckTimer: null
       }
       sessions.set(runId, session)
 
@@ -151,10 +159,7 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
         : buildSourceCommand(tempFile, input.shell.path)
       let outputTail = ''
       const flushCommand = (): void => {
-        if (session.commandTimer) {
-          clearTimeout(session.commandTimer)
-          session.commandTimer = null
-        }
+        clearTimers(session)
         if (!pendingCommand) return
         const command = pendingCommand
         pendingCommand = ''
@@ -171,7 +176,15 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
           if (!pendingCommand) return
           // chunk 可能从中间切断提示符,只保留末尾一小段做匹配足够
           outputTail = (outputTail + chunk).slice(-64)
-          if (PROMPT_RE.test(outputTail)) flushCommand()
+          if (PROMPT_RE.test(outputTail)) {
+            // 不立刻注入:先等确认窗口,若下一段带来换行会把正则匹配破掉并取消本次候选
+            if (!session.promptCheckTimer) {
+              session.promptCheckTimer = setTimeout(flushCommand, PROMPT_CONFIRM_MS)
+            }
+          } else if (session.promptCheckTimer) {
+            clearTimeout(session.promptCheckTimer)
+            session.promptCheckTimer = null
+          }
         })
       )
 
@@ -180,10 +193,7 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
         session.exitDisposer = null
         session.dataDisposers.forEach((d) => d.dispose())
         session.dataDisposers = []
-        if (session.commandTimer) {
-          clearTimeout(session.commandTimer)
-          session.commandTimer = null
-        }
+        clearTimers(session)
         sessions.delete(runId)
         deps.emit('pty:exit', { runId, exitCode, signal: signal ?? null })
         void deps.cleanupTempScript(tempFile)
@@ -223,14 +233,6 @@ export function createPtyManager(deps: PtyManagerDeps): PtyManager {
 
     async disposeAll() {
       await Promise.all(Array.from(sessions.values()).map((s) => destroy(s)))
-    },
-
-    list() {
-      return Array.from(sessions.values()).map((s) => ({
-        runId: s.runId,
-        scriptId: s.scriptId,
-        title: s.title
-      }))
     }
   }
 }

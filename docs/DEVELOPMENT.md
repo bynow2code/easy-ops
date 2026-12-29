@@ -57,11 +57,12 @@ src/
 - **校验双侧做**：名称长度等约束在主进程（权威），渲染层做即时反馈。
 - **中英文 i18n（`Settings.language: 'auto' | 'zh' | 'en'`，默认 `'auto'` 跟随系统，英文为兜底默认）**：`DEFAULT_SETTINGS.language = 'auto'`。`'auto'` 下 `resolveLocale` 按系统 locale 判定（`zh*` → `'zh'`，其余含 `C` / `POSIX` 及未知系统 locale → `'en'`，供 AppImageHub 等外部目录收录测试使用）；也可显式强制 `'zh'` / `'en'`（`preference` 为 `undefined` 时同样落 `'en'`）。渲染层 store 初始 `language: 'auto'`、`locale: 'en'`，`index.html` 初始 `lang="en"`，启动后从 `app:info` 拿到系统 locale 再精确解析。主进程 `systemLocaleTag()` 依次读 `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`，未设再读 `app.getLocale()`。
   - 渲染层：`i18n/messages.ts` 以 `zh` 为基准键（改中文文案只改这里），`en` 类型为 `Record<MessageKey, string>`，**漏翻任何 key 都会 typecheck 报错**；组件内一律用 `useT()` 取 `t`（订阅 locale 自动重渲染），非组件回调用 `tNow()`。启动时 `main.tsx` 先用 `localStorage('easyops-locale')` 防首帧闪烁，`App` 挂载及收到 `SETTINGS_CHANGED_EVENT`（导入配置）后调 `syncLanguageFromSettings()` 权威同步；antd 组件库文案在 `main.tsx` / `ThemeProvider` 的 `ConfigProvider` 同步切 `zh_CN`/`en_US`。
-  - 主进程/共享层：错误与弹窗文案走 `src/main/i18n.ts` 的 `mt(key, locale, vars)`（含 `types.ts` 校验器的 `locale` 可选参数），**所有新增 `locale` / `getLocale` 参数默认 `'zh'`**，纯函数与测试不读系统环境；生产入口（`main/index.ts`、IPC 层）显式注入 `resolveAppLocale(settings.language)`。所有面向用户的提示（界面文案、aria/Tooltip、toast、确认弹窗、表单校验、错误 toast、主进程报错与更新提示、原生错误弹窗、代码补全 detail `shellKeywords.ts`、AI 提示词模板）都有中英文版本；纯数据品牌名（预设站点 `DeepSeek`/`豆包`）属用户数据不强行翻译。`shellKeywords.completionsFor` 默认实时读 i18n store，CodeMirror 补全源无需重建。测试侧：Vitest `setupFiles` 的 `tests/renderer/i18nSetup.ts` 给既有中文组件用例预置显式 `zh`（测试自己的 `beforeEach` 可覆盖），主进程中文契约用例在 settings 夹具里显式 `settings.update({ language: 'zh' })`；英文与默认英文用例见 `tests/main/locale.test.ts`、`tests/renderer/i18n.test.tsx`。
+  - 主进程/共享层：错误与弹窗文案走 `src/main/i18n.ts` 的 `mt(key, locale, vars)`（含 `types.ts` 校验器的 `locale` 可选参数），**所有新增 `locale` / `getLocale` 参数默认 `'zh'`**，纯函数与测试不读系统环境；生产入口（`main/index.ts`、IPC 层）显式注入 `resolveAppLocale(settings.language)`。所有面向用户的提示（界面文案、aria/Tooltip、toast、确认弹窗、表单校验、错误 toast、主进程报错与更新提示、原生错误弹窗、代码补全 detail `shellKeywords.ts`、AI 提示词模板）都有中英文版本；预设站点展示名统一用英文品牌 `DeepSeek`/`Doubao`（旧默认名「豆包」在读盘/导入时由 `migrateWebPanelPresetNames` 迁移；用户自定义名称不强行翻译）。`shellKeywords.completionsFor` 默认实时读 i18n store，CodeMirror 补全源无需重建。测试侧：Vitest `setupFiles` 的 `tests/renderer/i18nSetup.ts` 给既有中文组件用例预置显式 `zh`（测试自己的 `beforeEach` 可覆盖），主进程中文契约用例在 settings 夹具里显式 `settings.update({ language: 'zh' })`；英文与默认英文用例见 `tests/main/locale.test.ts`、`tests/renderer/i18n.test.tsx`。
 - **脚本投喂用「写临时文件后执行」**：把脚本内容写入系统临时目录的 `easyops-<runId>.sh`，再让交互式 shell 用 POSIX 点命令 `.` 执行它（`/bin/sh` 在 dash 下无 `source` 内建；仅 `csh`/`tcsh` 无 `.` 内建改用 `source`；WSL 会话里经 `wslpath` 换算路径），而不是逐行写进 shell。
 - **终端只保留「关闭」一个概念**：`\x03` + `pty.kill()`；中断脚本请用 `Ctrl+C`。
 - **IPC 错误文案**：`ipcMain.handle` 抛出的错误会被 Electron 包成 `Error invoking remote method 'x': <原文>`，渲染层展示前必须过 `toUserMessage()` 剥前缀，否则中文错误契约失效。
 - **根元素不出现滚动条**（`theme.css` 的 `html, body { overflow: hidden }`，勿移除）：antd 浮层（Tooltip / Dropdown / Modal）是 portal 到 body 的绝对定位元素，贴近视口边缘时会撑大根元素的滚动区；而全局滚动条是自绘的 8px 占宽条，一出现就让视口客户区变窄，`position: fixed; inset: 0` 的最大化终端随之变窄并触发 xterm refit —— 鼠标停着不动时这条链会来回反复，表现为界面抖动。应用内所有滚动由内部容器的 `overflow: auto` 承担。
+- **主窗口沙箱与草稿唯一口径**：主窗口 `sandbox: true`、`contextIsolation: true`、`nodeIntegration: false`，并拦截 `will-navigate`（webview 仍由 `will-attach-webview` 另行收紧）。preload 因此只依赖 `contextBridge` / `ipcRenderer`，复制到剪贴板走 `clipboard:writeText` IPC 由主进程写入。未保存草稿（dirty draft）判定统一在 `renderer/src/utils/drafts.ts`（`isDraftDirty` / `dirtyDrafts`），页签橙点、`TabCloseGuard`、`UnsavedDraftGuard` 与 `ContentPanel` 共用；删除脚本/分组与复制脚本时也统一感知草稿（删除提示未保存草稿数，复制优先带草稿内容）。
 - **网页面板用 `<webview>` + 逐站点 `persist:` 分区**：webview 是独立 webContents，不受 `X-Frame-Options` / CSP `frame-ancestors` 约束（换成 iframe 会被这些头直接挡死，这是选型的唯一理由）。安全闸门在 `window.ts` 的 `will-attach-webview`：剥掉 preload、禁 Node、强制 contextIsolation/sandbox，且只放行 http(s)。分区名由站点 id 拼成（`persist:easyops-web-<id>`）——**改 id 等于换一份登录态**，所以站点 id 只允许 `[a-z0-9-]` 且落盘后不要动。站点列表的清洗只有 `shared/webPanel.ts` 一处（读盘、写盘 patch、配置导入三路共用）。
 - **顶栏拖拽区与系统右键菜单**：自绘顶栏是 `-webkit-app-region: drag`，Windows 右键这里会弹系统窗口菜单（最小化/最大化/移动/关闭…）；DOM 的 `contextmenu` + `preventDefault` 拦不住（Chromium 在派发 DOM 事件前就按标题栏处理了）。顶栏已加 `onContextMenu` 拦截；**更隐蔽的是终端最大化时**：顶栏被右列容器盖住、但其 drag 区仍在原位，而 Chromium 对拖拽区的判定优先于 DOM 层级，右键上移到视口顶部的终端卡片头部会被判成「右键标题栏」→ 弹系统菜单。因此最大化时通过 `.app-topbar-maximized` 关掉顶栏拖拽区（`theme.css`），此时顶栏不可见，无副作用。
 - **webview 用 `position:absolute; inset:0` 贴合容器，不用 `width/height:100%`**：内容区高度来自 flex + minHeight（非显式 height），CSS 规则下百分比高度会退化成 `auto` —— webview 拿默认高度、内部页面按更大视口排版，内容超出容器却被 `overflow:hidden` 裁掉，表现为「看得见消息但滚不动、也没有滚动条」。inset 定位让 webview 精确拿到容器高度。
@@ -71,7 +72,7 @@ src/
 
 ## 测试
 
-vitest，**59 个测试文件、共 712 个用例**（2026-12 实测全绿），分两套环境：
+vitest，**63 个测试文件、共 754 个用例**（2026-12 实测全绿），分两套环境：
 
 ```bash
 npm test                        # 全部
@@ -112,7 +113,7 @@ env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS npm run dev -- --noSandbox --remoteD
 node scripts/build-icons.mjs
 ```
 
-- `build/icon.png`（1024，Linux）、`build/icon.icns`（macOS，iconset 各档原生渲染）、`build/icon.ico`（Windows，16–256 共 7 档，用 electron-builder 自带的转换器生成）
+- `build/icon.png`（1024 主图）、`build/icons/`（16–512 各档 hicolor PNG 集，`linux.icon` 实际指向它，每次同步由 `render(size)` 重新生成）、`build/icon.icns`（macOS，iconset 各档原生渲染，仅 macOS 上生成）、`build/icon.ico`（Windows，用 electron-builder 自带的转换器生成；若转换器未返回产物脚本会直接报错退出）
 - 主体按 **Apple 生产模板网格**留白：1024 画布里主体 824×824、四周各 100px、圆角约为主体宽的 22.5%。留白数字出自 Apple Design Resources 的 macOS App Icon 模板（HIG 正文只写 1024×1024，并让人去用那份模板）。**没有这圈留白，图标在 Dock / Finder / 启动台里会比系统应用大一圈** —— 系统按画布对齐所有图标，主体占比越高看起来越大
 - 未走 App Store 的分层 `.icon`（Icon Composer）流程，macOS 不会替我们施加圆角遮罩，所以圆角和留白都得自己烤进 `.icns`
 - dev 下由主进程 `applyAppIcon` 补设（macOS 走 `app.dock.setIcon`，其余 `BrowserWindow.setIcon`）；打包后不需要，各平台用自己那份资源
@@ -124,24 +125,24 @@ node scripts/build-icons.mjs
 ### 本地打包
 
 ```bash
-npm run build:mac    # dmg（Intel + Apple Silicon）
-npm run build:win    # nsis
+npm run build:mac    # dmg + zip（Intel + Apple Silicon）
+npm run build:win    # nsis + zip
 npm run build:linux  # AppImage + deb + rpm
 ```
 
-打包配置见 `electron-builder.yml`：`appId: com.easyops.app`，产物名 `EasyOps-<version>-<arch>.<ext>`，**已把 `node-pty` 加入 `asarUnpack`**（原生模块必须在 asar 外，且经 `electron-builder install-app-deps` 重建）。
+打包配置见 `electron-builder.yml`：`appId: com.easyops.app`，产物名 `EasyOps-<version>-<arch>.<ext>`（Windows 为 `EasyOps-Setup-<version>-<arch>.<ext>`），**已把 `node-pty` 加入 `asarUnpack`**（原生模块必须在 asar 外，且经 `electron-builder install-app-deps` 重建）。
 
 > ⚠️ 在 Intel 机器上跑过 `build:mac` 后，node-pty 会被重建成 arm64（mac target 含双架构，后写者赢），本地 dev 终端会报 `posix_spawnp failed.`。重跑 `npx electron-builder install-app-deps` 即可恢复。
 
 ### GitHub Actions
 
-`.github/workflows/release.yml`：三平台矩阵构建，推送 `v*` 标签触发，也支持 `workflow_dispatch` 手动触发（留空版本号会生成 `<当前版本>-rc.<run>` 形式的预发布，不污染正式更新通道）。每个构建 job 会先把 package.json 版本同步为 tag 版本（`npm version <version> --allow-same-version`），**发版只须打 tag，本地不需要先手动改版本号**；构建完成后上传为 GitHub Release 产物。
+`.github/workflows/release.yml`：先跑 `test` job（Linux 上 `npm test`）并创建**草稿 Release**（`draft: true`），再三平台矩阵构建。推送 `v*` 标签触发，也支持 `workflow_dispatch` 手动触发（留空版本号会以 GitHub 最新正式 Release tag 为基线生成 `<版本>-rc.<run>` 的预发布，不污染正式更新通道）。每个构建 job 会先把 package.json 版本同步为 tag 版本（`npm version <version> --allow-same-version`），**发版只须打 tag，本地不需要先手动改版本号**；产物上传到草稿 Release（`electron-builder.yml` 里 `releaseType: draft`）。
 
-发布前有一个独立的 `verify-release` 终检：断言三个平台的更新清单（`latest-mac.yml` / `latest.yml` / `latest-linux.yml`）都已发布，**并逐个核对清单里引用的每个安装包与 blockmap 都真的在 Release 资产中** —— 更新器按清单下载，清单列了文件不代表资产上传成功。
+发布前有一个独立的 `verify-release` 终检：在草稿 Release 上断言三个平台的更新清单（`latest-mac.yml` / `latest.yml` / `latest-linux.yml`）都已上传，**并用 `gh api`（带鉴权）逐个核对清单里引用的每个安装包与 blockmap 都真的在 Release 资产中且可下载** —— 草稿资产的匿名下载链接在转正前会 404，不能匿名 curl。全部通过后由最后一步 `gh release edit --draft=false` 把草稿一次性转正，任何平台构建失败都不会产生公开的残缺 latest Release。
 
-> ⚠️ 历史抖动（2026-10-07 已加固）：GitHub 对 release assets 的读取存在最终一致性缓存，偶发瞬时为空（实测约 10%），曾致 `verify-release` 假红（报 curl `Malformed input to a URL function`，产物其实完好）。现已改为 assets 单次拉全 + 退避重试（6 次 × 10s）+ 空 URL 守卫；若仍见同类报错，先重跑该 job 再按真问题排查。
+> ⚠️ 历史抖动（2026-10-07 已加固）：GitHub 对 release assets 的读取存在最终一致性缓存，偶发瞬时为空（实测约 10%），曾致 `verify-release` 假红。已用 assets 单次拉全（名称与资产 id 同一快照）+ 退避重试（6 次 × 10s）消除；若仍见同类报错，先重跑该 job 再按真问题排查。
 
-> ⚠️ 踩过的坑：electron-builder 默认 `releaseType: draft`。如果 Release 已经存在（例如预建了草稿），必须显式设成 `release`，否则**全部产物会被静默跳过上传，而 CI 仍然全绿**。重跑超过 2 小时的失败 job 也需 `EP_GH_IGNORE_TIME: 'true'` 忽略发布器的时间窗（workflow 已配置）。
+> ⚠️ 草稿发布约定：`electron-builder.yml` 的 `releaseType: draft` 只上传进草稿 Release（遇到已发布的同名 Release 会跳过上传并告警，保护已上线版本不被覆盖）。重跑超过 2 小时的失败 job 可保留 `EP_GH_IGNORE_TIME: 'true'`（workflow 已配置），防止转已发布态后触发发布器时间窗。
 
 ### 无签名自动更新的实现
 

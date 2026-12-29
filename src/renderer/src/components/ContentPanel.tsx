@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import { App } from 'antd'
 import type { Script } from '../../../shared/types'
 import { useAppStore } from '../store/useAppStore'
+import { isDraftDirty } from '../utils/drafts'
 import { ScriptEditor } from './ScriptEditor'
 import { toUserMessage } from '../utils/toUserMessage'
 import { useT } from '../i18n'
@@ -25,7 +26,7 @@ export function ContentPanel({ script }: { script: Script }): JSX.Element {
 
   const viewRef = useRef<EditorView | null>(null)
   const value = draft ?? script.content
-  const dirty = draft !== undefined && draft !== script.content
+  const dirty = isDraftDirty(script, draft)
 
   const save = useCallback(async (): Promise<void> => {
     if (!dirty) return

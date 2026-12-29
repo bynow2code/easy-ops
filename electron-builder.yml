@@ -25,11 +25,11 @@ publish:
   provider: github
   owner: bynow2code
   repo: easy-ops
-  # 必须显式声明:GitHub 发布器的 releaseType 默认取 "draft"(
-  # electron-publish/out/gitHubPublisher.js:55,因为 packager options 里 draft 为 undefined),
-  # 而 draft 发布器遇到「已发布的 Release」会直接 return null 并跳过全部上传(同文件 :69-83),
-  # job 仍然退出码 0 —— 静默失败。只有 info.releaseType 有值时才按配置走(同文件 :46-47)。
-  releaseType: release
+  # 用 draft 模式上传到 CI 预先建好的草稿 Release(getOrCreateRelease 命中 release.draft 直接返回并复用),
+  # 等 verify-release 核对完三平台清单与引用资产后,由 CI 最后一步 gh release edit --draft=false 统一转正。
+  # 这样任何一个平台构建失败都不会让残缺 Release 成为公开 latest。若误配成已发布的 Release,
+  # draft 发布器会跳过上传并告警(gitHubPublisher.js:69-77),不会在正式版上静默覆盖。
+  releaseType: draft
 
 mac:
   category: public.app-category.developer-tools
@@ -50,7 +50,7 @@ win:
       arch: [x64]
     - target: zip
       arch: [x64]
-  artifactName: ${productName}-Setup-${version}.${ext}
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 
 nsis:
   oneClick: true

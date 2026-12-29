@@ -18,9 +18,17 @@ vi.mock('electron', () => {
       return ev
     }
   }
+  const dialogCalls: Array<{ type?: string; message?: string }> = []
   return {
     __handlers: handlers,
     __appState: appState,
+    __dialogCalls: dialogCalls,
+    dialog: {
+      showMessageBox: async (opts: { type?: string; message?: string }) => {
+        dialogCalls.push(opts)
+        return { response: 0 }
+      }
+    },
     app: {
       quit: () => {
         appState.quitCalls += 1
@@ -52,7 +60,7 @@ vi.mock('../../src/main/updater', () => {
   const state = {
     installCalls: 0,
     emitRef: null as null | ((event: UpdateEvent) => void),
-    installImpl: null as null | (() => Promise<void>)
+    installImpl: null as null | (() => Promise<boolean | void>)
   }
   return {
     __updaterState: state,
@@ -64,6 +72,7 @@ vi.mock('../../src/main/updater', () => {
         install: () => {
           state.installCalls += 1
           if (state.installImpl) return state.installImpl()
+          return Promise.resolve(true)
         }
       }
     }
@@ -76,6 +85,7 @@ import * as macMock from '../../src/main/updater/mac'
 import { isReplayableUpdateEvent, registerUpdaterIpc } from '../../src/main/ipc/updater'
 
 const mock = electronMock as unknown as {
+  __dialogCalls: Array<{ type?: string; message?: string }>
   __handlers: Map<string, (...args: any[]) => any>
   __appState: {
     quitCalls: number
@@ -87,12 +97,13 @@ const updaterState = (updaterMock as unknown as {
   __updaterState: {
     installCalls: number
     emitRef: ((e: UpdateEvent) => void) | null
-    installImpl: (() => Promise<void>) | null
+    installImpl: (() => Promise<boolean | void>) | null
   }
 }).__updaterState
 const macState = (macMock as unknown as { __macState: { consumeCalls: number; nextError: string | null } }).__macState
 
 let lastEvent: () => UpdateEvent | null
+let ensureWindowCalls = 0
 
 function emit(event: UpdateEvent): void {
   updaterState.emitRef!(event)
@@ -100,6 +111,7 @@ function emit(event: UpdateEvent): void {
 
 beforeEach(() => {
   mock.__handlers.clear()
+  mock.__dialogCalls.length = 0
   mock.__appState.quitCalls = 0
   mock.__appState.listeners.clear()
   updaterState.installCalls = 0
@@ -107,7 +119,8 @@ beforeEach(() => {
   updaterState.installImpl = null
   macState.consumeCalls = 0
   macState.nextError = null
-  registerUpdaterIpc(() => null)
+  ensureWindowCalls = 0
+  registerUpdaterIpc(() => null, undefined, () => { ensureWindowCalls += 1 })
   lastEvent = mock.__handlers.get('update:lastEvent') as () => UpdateEvent | null
 })
 
@@ -178,7 +191,7 @@ describe('update:install 延后到窗口真正关闭后执行', () => {
 
   it('will-quit 挂起退出直到 install 完成(尤其 mac 异步 spawn 替换脚本后)再 app.quit 放行,且只装一次', async () => {
     let finishInstall!: () => void
-    updaterState.installImpl = () => new Promise<void>((resolve) => { finishInstall = resolve })
+    updaterState.installImpl = () => new Promise<boolean>((resolve) => { finishInstall = () => resolve(true) })
 
     await mock.__handlers.get('update:install')!(null)
     expect(mock.__appState.quitCalls).toBe(1)
@@ -197,6 +210,40 @@ describe('update:install 延后到窗口真正关闭后执行', () => {
     const secondWillQuit = mock.__appState.emitApp('will-quit')
     expect(secondWillQuit.defaultPrevented).toBe(false)
     expect(updaterState.installCalls).toBe(1)
+  })
+
+  it('install() 返回 false(如 mac 回退手动下载或未真正 spawn)时不再二次退出,复位状态并保活窗口', async () => {
+    updaterState.installImpl = async () => false
+
+    await mock.__handlers.get('update:install')!(null)
+    expect(mock.__appState.quitCalls).toBe(1)
+
+    const ev = mock.__appState.emitApp('will-quit')
+    expect(ev.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(ensureWindowCalls).toBe(1))
+    // quitCalls 仍是最初触发退出的 1 次:没有因为 install 返回而强制 app.quit 把应用关掉
+    expect(mock.__appState.quitCalls).toBe(1)
+    // 用户必须能当场看到「没装上」的原因:缓存错误事件 + 原生弹窗提示(不依赖设置面板是否打开)
+    expect(lastEvent()?.status).toBe('error')
+    await vi.waitFor(() => expect(mock.__dialogCalls.length).toBeGreaterThan(0))
+
+    // 状态复位为 idle:之后用户再次点「重启并安装」仍能重新走安装流程
+    updaterState.installImpl = async () => true
+    await mock.__handlers.get('update:install')!(null)
+    expect(mock.__appState.quitCalls).toBe(2)
+  })
+
+  it('install() 抛错时不强退应用:复位状态、发出 error 事件并保活窗口', async () => {
+    updaterState.installImpl = async () => { throw new Error('替换脚本写入失败') }
+
+    await mock.__handlers.get('update:install')!(null)
+    const ev = mock.__appState.emitApp('will-quit')
+    expect(ev.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(ensureWindowCalls).toBe(1))
+    expect(mock.__appState.quitCalls).toBe(1)
+    expect(lastEvent()).toEqual({ status: 'error', message: '替换脚本写入失败' })
+    await vi.waitFor(() => expect(mock.__dialogCalls.length).toBeGreaterThan(0))
+    expect(mock.__dialogCalls.at(-1)?.message).toContain('替换脚本写入失败')
   })
 
   // 显式打桩 process.platform 再分别测两个分支:不能断言真实宿主平台非 darwin(否则 mac 本机 npm test 必红)

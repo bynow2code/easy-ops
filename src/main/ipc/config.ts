@@ -100,8 +100,20 @@ export function registerConfigIpc(deps: ConfigIpcDeps): void {
       s.shellId && !finalIds.includes(s.shellId) ? { ...s, shellId: null } : s
     )
 
-    await deps.scripts.replaceAll({ scripts, groups: parsed.payload.groups })
+    // 先写设置再整体替换脚本:设置写盘失败时脚本不动;脚本替换失败时把刚写入的设置回滚回去,
+    // 两个方向都不留「半份新数据」,也不让渲染层内存与磁盘设置错位
+    const previousSettings = deps.settings.get()
     deps.settings.update(settings)
+    try {
+      await deps.scripts.replaceAll({ scripts, groups: parsed.payload.groups })
+    } catch (err) {
+      try {
+        deps.settings.update(previousSettings)
+      } catch {
+        // 回滚写盘本身也失败时,保留原始错误上抛给调用方提示
+      }
+      throw err
+    }
 
     return {
       canceled: false,

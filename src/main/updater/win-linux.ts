@@ -17,7 +17,8 @@ export type UpdateEvent =
 export interface UpdaterHandle {
   check: () => Promise<void>
   download: () => Promise<void>
-  install: () => void
+  /** 返回 true 表示安装流程已启动可退出;false 表示未安装成功 */
+  install: () => boolean
 }
 
 /**
@@ -98,7 +99,7 @@ export function createWinLinuxUpdater(
       // Windows:NSIS 装完自己会把应用拉起来,不需要我们插手
       if (process.platform !== 'linux') {
         autoUpdater.quitAndInstall()
-        return
+        return true
       }
 
       // Linux:不能让它自己 spawn(新进程继承本 unit 的 cgroup,应用退出时会被一起清掉)。
@@ -119,7 +120,11 @@ export function createWinLinuxUpdater(
         autoUpdater.off('appimage-filename-updated', onRenamed)
       }
 
-      if (!installed) return
+      if (!installed) {
+        // 必须清掉缓存里的旧 downloaded 状态,否则重开窗口后界面仍显示可安装但没有任何失败提示
+        emit({ status: 'error', message: mt('updater.installNotCompleted', getLocale?.() ?? 'zh') })
+        return false
+      }
       // 安装真正成功、马上要拉起新版本时才放单实例锁:安装期间(dpkg/pkexec 可能几十秒)保持持锁,
       // 避免旧进程已无窗口但未退完时用户再点图标起第二个实例并发写配置
       app.releaseSingleInstanceLock()
@@ -132,6 +137,7 @@ export function createWinLinuxUpdater(
         // deb/rpm:包管理器原地覆盖安装,二进制路径不变,用它自己的 app.relaunch() 逃不出 cgroup,统一走这里
         relaunch(app.getPath('exe'))
       }
+      return true
     }
   }
 }

@@ -50,6 +50,7 @@ const zh = {
   'updater.downloadMissing': '已下载的更新包不存在,请重新下载',
   'updater.cannotAutoInstall': '当前安装位置或权限不支持自动更新,已打开下载页面,请手动替换应用',
   'updater.installFailed': '安装更新失败:{detail},已打开下载页面,请手动替换应用',
+  'updater.installNotCompleted': '自动更新未能完成安装,请重试或手动下载安装',
   'updater.unknownError': '未知错误',
 
   'persist.backupDone': '原文件已备份到:\n{path}',
@@ -119,6 +120,7 @@ const en: Record<MainMessageKey, string> = {
   'updater.downloadMissing': 'Downloaded update package no longer exists. Please download again.',
   'updater.cannotAutoInstall': 'Current install location or permissions do not allow automatic update. Opened the download page to replace manually.',
   'updater.installFailed': 'Failed to install update: {detail}. Opened the download page to replace manually.',
+  'updater.installNotCompleted': 'Automatic update could not be installed. Please retry or download the installer manually.',
   'updater.unknownError': 'Unknown error',
 
   'persist.backupDone': 'Original file backed up to:\n{path}',

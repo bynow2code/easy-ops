@@ -29,6 +29,15 @@ mkdirSync(buildDir, { recursive: true })
 writeFileSync(join(buildDir, 'icon.png'), render(1024))
 console.log('✓ build/icon.png (1024)')
 
+// 1b. Linux 图标集(electron-builder.yml 的 linux.icon 指向 build/icons 目录,不是单张 png)
+const ICON_SET_SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
+const iconsDir = join(buildDir, 'icons')
+mkdirSync(iconsDir, { recursive: true })
+for (const size of ICON_SET_SIZES) {
+  writeFileSync(join(iconsDir, `${size}x${size}.png`), render(size))
+}
+console.log('✓ build/icons (16~512)')
+
 // 2. macOS .icns
 // 每一档都用原生渲染而不是从 1024 降采样 —— 16px 下光标块才不糊
 const SLOTS = [
@@ -78,6 +87,8 @@ const result = await convertIcon({
   outDir: buildDir
 })
 
-const ico = Array.isArray(result) ? result[0] : result
-const file = ico?.file ?? ico?.icons?.[0]?.file ?? 'build/icon.ico'
-console.log(`✓ ${file.replace(root + '/', '')} (format=${ico?.format ?? 'ico'}, fallback=${ico?.fallback ?? false})`)
+if (!result || !Array.isArray(result.icons) || result.icons.length === 0) {
+  throw new Error('生成 build/icon.ico 失败:convertIcon 未返回产物')
+}
+const ico = result.icons[0]
+console.log(`✓ ${ico.file.replace(root + '/', '')} (size=${ico.size}, fallback=${result.isFallback})`)

@@ -29,7 +29,6 @@ describe('AppImageHub 展示截图与 AppStream metainfo 契约', () => {
     const defaultShot = screenshotsBlock.match(/<screenshot\s+type="default">([\s\S]*?)<\/screenshot>/)?.[1] ?? ''
     const imageText = defaultShot.match(/<image>([^<]+)<\/image>/)?.[1]?.trim() ?? ''
     expect(imageText).toBe(IMAGE_URL)
-    expect(/^https?:\/\/[^\s]+$/).toBeTruthy()
     expect(imageText).toMatch(/^https?:\/\/[^\s]+$/)
 
     // XML 文本里不能有裸 &(只能作为实体 &xxx;)

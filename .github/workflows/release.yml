@@ -38,6 +38,7 @@ jobs:
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -45,9 +46,16 @@ jobs:
           elif [[ -n "$INPUT_VERSION" ]]; then
             version="$INPUT_VERSION"
           else
-            # workflow_dispatch 试跑会自动建 tag + 已发布 Release,故默认加 rc 后缀,
-            # 避免把 v0.8.0 这类正式 tag 钉在分支 commit 上(真发版用 push tag 触发)
-            version="$(node -p "require('./package.json').version")-rc.${GITHUB_RUN_NUMBER}"
+            # workflow_dispatch 试跑会自动建 tag + Release,故默认加 rc 后缀,
+            # 避免把 v0.8.0 这类正式 tag 钉在分支 commit 上(真发版用 push tag 触发)。
+            # 基线取 GitHub 最新正式 Release 的 tag:CI 发版只改构建时版本号不回写 package.json,
+            # 直接读 package.json 会造出比当前正式版更旧的 rc 版本。
+            base="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' 2>/dev/null || true)"
+            base="${base#v}"
+            if [[ ! "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              base="$(node -p "require('./package.json').version")"
+            fi
+            version="${base}-rc.${GITHUB_RUN_NUMBER}"
           fi
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::版本号不合法:$version(期望形如 0.8.0)"
@@ -56,19 +64,36 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: 创建 Release
+      # 先建草稿 Release:三平台全部构建且 verify-release 核对通过后才转正发布。
+      # 任何平台失败时外部用户仍只看到上一个正式版,不会被自动更新拉到残缺 Release。
+      - name: 创建草稿 Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: EasyOps ${{ steps.version.outputs.tag }}
-          draft: false
+          draft: true
           # 带 -rc/-beta 等后缀的版本标为预发布,不会被 GitHub 设成 latest
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
           generate_release_notes: true
 
+  # 单测独立在 Linux 跑(部分 shell 用例依赖 POSIX /bin/sh),全绿才允许进入打包
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      # 纯 vitest 单测不加载 node-pty 原生库,跳过 postinstall 原生重建节省时间
+      - name: 安装依赖
+        run: npm ci --ignore-scripts
+      - name: 运行单元测试
+        run: npm test
+
   build:
-    needs: create-release
+    needs: [create-release, test]
     # node-pty 是原生模块,node-gyp 不支持交叉编译:每个平台必须由对应 OS 的 runner 单独构建,
     # 否则打进包的 pty.node 架构是错的(启动即崩)。
     strategy:
@@ -151,8 +176,8 @@ jobs:
           echo "--- $manifest ---"
           cat "$manifest"
 
-      # 闸门:产出的原生库不得要求比构建机更老的 glibc 之外的任何东西 ——
-      # 换句话说,把「最高 GLIBC 符号版本」钉死,构建镜像一升级就会红,
+      # 闸门:产出的原生库不得要求过新的 glibc ——
+      # 把「最高 GLIBC 符号版本」钉死,构建镜像一升级就会红,
       # 而不是等到用户机器上启动崩溃才发现。
       # v0.9.8 事故:ubuntu-latest 滚到 glibc 2.42,pty.node 带上 GLIBC_2.42,
       # 而 node-pty 的加载器会吞掉 dlopen 的真实错误,只报最后一个候选路径不存在,
@@ -191,20 +216,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: 断言三平台更新清单已发布
+      # 此时 Release 仍是草稿:草稿资产的 browser_download_url 匿名 curl 会 404,
+      # 必须用带 GH_TOKEN 的 gh api 按资产 id 下载 octet-stream 内容。
+      - name: 核对草稿 Release 的三平台更新清单与引用资产
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           set -euo pipefail
-          # assets 单次拉全(name 与 url 取自同一份快照,消除两次调用互不一致的竞态);
+          # assets 单次拉全(name 与 id 取自同一份快照,消除两次调用互不一致的竞态);
           # GitHub 对 release assets 的读取有最终一致性缓存,偶发瞬时为空(实测约 10%)——
           # 带退避重试:6 次 × 10s 后仍不完整才判失败。
           assets=""
           names=""
           for attempt in 1 2 3 4 5 6; do
-            assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
-              --jq '.assets[] | [.name, .browser_download_url] | @tsv' || true)"
+            # 与 electron-builder 的 getOrCreateRelease 一致走 /releases 列表按 tag_name 找草稿,
+            # 不依赖「按 tag 查 Release」接口在草稿尚未建 git tag 时能否解析
+            assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+              --jq '([.[] | select(.tag_name == env.TAG)][0] // {assets: []}) | .assets[] | [.name, (.id|tostring)] | @tsv' || true)"
             names="$(awk -F'\t' 'NF { print $1 }' <<< "$assets")"
             missing=""
             for manifest in latest-mac.yml latest.yml latest-linux.yml; do
@@ -237,13 +266,13 @@ jobs:
             echo "ok: $manifest"
             # 只断言 yml 存在是不够的:更新器按 yml 里引用的文件名下载,
             # yml 列了文件不代表资产真的上传成功 —— 逐个引用核对同一份资产快照
-            url="$(awk -F'\t' -v n="$manifest" '$1 == n { print $2; exit }' <<< "$assets")"
-            if [ -z "$url" ]; then
-              echo "::error::$manifest 在资产快照里没有可用的下载地址"
+            asset_id="$(awk -F'\t' -v n="$manifest" '$1 == n { print $2; exit }' <<< "$assets")"
+            if [ -z "$asset_id" ]; then
+              echo "::error::$manifest 在资产快照里没有可用的资产 id"
               failed=1
               continue
             fi
-            if ! body="$(curl -fsSL --retry 3 --retry-delay 5 "$url")"; then
+            if ! body="$(gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}")"; then
               echo "::error::$manifest 下载失败,无法核对清单引用"
               failed=1
               continue
@@ -261,3 +290,10 @@ jobs:
             done <<< "$refs"
           done
           exit "$failed"
+
+      # 只有上一步成功退出才会执行到这一步:把草稿一次性转正为公开 Release
+      - name: 发布草稿 Release(转为公开)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false

@@ -126,7 +126,7 @@ describe('网页面板', () => {
     await waitFor(() => expect(webviewEl()).not.toBeNull())
     fireEvent.click(screen.getByText('DeepSeek'))
 
-    const doubao = await screen.findByRole('menuitem', { name: '豆包' })
+    const doubao = await screen.findByRole('menuitem', { name: 'Doubao' })
     fireEvent.click(doubao)
 
     await waitFor(() => expect(webviewEl()?.getAttribute('src')).toBe('https://www.doubao.com/chat/'))

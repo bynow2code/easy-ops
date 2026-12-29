@@ -1,13 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildReplaceScript,
   compareVersions,
   decideMacUpdateAction,
   deriveAppPath,
-  isNewer,
   normalizeVersion,
   parseLatestMacChecksums
 } from '../../src/main/updater/version'
+
+const runFile = promisify(execFile)
 
 describe('normalizeVersion', () => {
   it('去掉前缀 v', () => {
@@ -39,16 +46,6 @@ describe('compareVersions', () => {
   it('段数不同时按缺失段为 0 比较', () => {
     expect(compareVersions('1.2', '1.2.0')).toBe(0)
     expect(compareVersions('1.2.1', '1.2')).toBe(1)
-  })
-})
-
-describe('isNewer', () => {
-  it('远端更大时为 true', () => {
-    expect(isNewer('0.7.15', 'v0.8.0')).toBe(true)
-  })
-
-  it('远端更小时为 false', () => {
-    expect(isNewer('0.8.0', 'v0.7.15')).toBe(false)
   })
 })
 
@@ -130,17 +127,19 @@ describe('buildReplaceScript', () => {
     }
   }
 
-  it('先把新版本拷到 .new,成功后再移除旧包并改名', () => {
+  it('先把新版本拷到 .new,再把旧包改名为每次运行唯一的备份目录(不先 rm 旧包),最后改名就位', () => {
     const { script, appPath, extractedAppPath } = build()
     const copyLine = `ditto '${extractedAppPath}' '${appPath}.new'`
-    const removeLine = `rm -rf '${appPath}'`
+    const backupLine = `mv '${appPath}' "$BACKUP"`
     const moveLine = `mv '${appPath}.new' '${appPath}'`
 
+    expect(script).toContain(`BACKUP='${appPath}'.old-`)
     expect(script).toContain(copyLine)
-    expect(script).toContain(removeLine)
+    expect(script).toContain(backupLine)
     expect(script).toContain(moveLine)
-    expect(script.indexOf(copyLine)).toBeLessThan(script.indexOf(removeLine))
-    expect(script.indexOf(removeLine)).toBeLessThan(script.indexOf(moveLine))
+    expect(script).not.toContain(`\nrm -rf '${appPath}'\n`)
+    expect(script.indexOf(copyLine)).toBeLessThan(script.indexOf(backupLine))
+    expect(script.indexOf(backupLine)).toBeLessThan(script.indexOf(moveLine))
   })
 
   it('拷贝失败即退出,不再删除旧包', () => {
@@ -148,15 +147,13 @@ describe('buildReplaceScript', () => {
     expect(script).toContain(`ditto '${extractedAppPath}' '${appPath}.new' || fail '拷贝新版本失败'`)
   })
 
-  it('拷贝与替换失败路径写入固定错误文件,供下次启动提示', () => {
+  it('拷贝与替换失败路径写入固定错误文件并清理临时产物,供下次启动提示', () => {
     const { script } = build()
-    expect(script).toContain(`fail() { printf '%s\\n' "$1" >> '${ERROR_FILE}' 2>/dev/null || true; exit 1; }`)
+    expect(script).toContain(`fail() { printf '%s\\n' "$1" >> '${ERROR_FILE}' 2>/dev/null || true; cleanup; exit 1; }`)
     expect(script).toContain("fail '拷贝新版本失败'")
     expect(script).toContain("fail '替换新版本失败'")
   })
 
-  // 规格反转(2026-12-25):旧版超时写 fail 进错误文件,但用户可能只是主动取消了退出弹窗,
-  // 下次启动会误报「上次自动更新未完成」。超时收工属于取消而非安装失败,改为静默 exit 0
   it('等待退出超时按取消处理:静默退出、清理临时产物且不写错误文件', () => {
     const { script, workDir } = build()
     expect(script).toContain('if [ "$WAITED" -ge 60 ]; then cleanup; exit 0; fi')
@@ -175,9 +172,10 @@ describe('buildReplaceScript', () => {
     expect(open).toBeGreaterThan(xattr)
   })
 
-  it('等待主进程退出有上限,不会无限循环', () => {
+  it('等待主进程退出有上限,pgrep 匹配转义后的主二进制路径(防正则元字符)且不误伤无关进程', () => {
     const { script } = build()
-    expect(script).toContain('pgrep')
+    expect(script).toContain(`pgrep -f '/Applications/EasyOps\\.app/Contents/MacOS/'`)
+    expect(script).not.toContain(`pgrep -f '/Applications/EasyOps.app/'`)
     expect(script).toMatch(/\$WAITED" -ge 60/)
     expect(script).toContain('sleep 1')
   })
@@ -218,6 +216,125 @@ describe('buildReplaceScript', () => {
     const escaped = `'${extractedAppPath.replace(/'/g, "'\\''")}'`
     expect(escaped).toContain(`'\\''`)
     expect(script).toContain(`ditto ${escaped} '/Applications/EasyOps.app.new' || fail '拷贝新版本失败'`)
+  })
+
+  // 真跑 /bin/sh 验证行为,而不只对脚本字符串做断言
+  describe('在真实 shell 中执行替换脚本', () => {
+    const cleanupDirs: string[] = []
+    afterEach(async () => {
+      await Promise.all(cleanupDirs.splice(0).map((d) => rm(d, { recursive: true, force: true }).catch(() => undefined)))
+    })
+
+    const writeExe = async (dir: string, name: string, body: string): Promise<void> => {
+      await writeFile(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+    }
+
+    async function setup(opts?: { mvFailFromStaged?: boolean; appName?: string; leftoverOld?: boolean }) {
+      const root = await mkdtemp(join(tmpdir(), 'easyops-replace-exec-'))
+      cleanupDirs.push(root)
+      const appPath = join(root, opts?.appName ?? 'EasyOps.app')
+      const workDir = join(root, 'work')
+      const extractedAppPath = join(workDir, 'extract', 'EasyOps.app')
+      const errorFile = join(root, 'error.log')
+      const openMarker = join(root, 'opened')
+      await mkdir(join(appPath, 'Contents'), { recursive: true })
+      await writeFile(join(appPath, 'old.txt'), 'OLD')
+      await mkdir(extractedAppPath, { recursive: true })
+      await writeFile(join(extractedAppPath, 'new.txt'), 'NEW')
+      if (opts?.leftoverOld) {
+        await mkdir(join(root, `${opts?.appName ?? 'EasyOps.app'}.old`), { recursive: true })
+        await writeFile(join(root, `${opts?.appName ?? 'EasyOps.app'}.old`, 'locked.txt'), 'STUCK')
+        // 去掉目录写权限模拟 root 属主文件删不掉的状态(非拥有者 unlink 会 EACCES)
+        await chmod(join(root, `${opts?.appName ?? 'EasyOps.app'}.old`), 0o555)
+      }
+
+      const binDir = join(root, 'bin')
+      await mkdir(binDir, { recursive: true })
+      await writeExe(binDir, 'ditto', 'mkdir -p "$2" && cp -R "$1/." "$2/"')
+      await writeExe(binDir, 'xattr', 'exit 0')
+      await writeExe(binDir, 'open', 'echo "$1" > "$OPEN_MARKER"')
+      await writeExe(
+        binDir,
+        'mv',
+        opts?.mvFailFromStaged
+          ? `if [ "$1" = ${JSON.stringify(`${appPath}.new`)} ]; then exit 1; fi\nexec /bin/mv "$@"`
+          : 'exec /bin/mv "$@"'
+      )
+
+      const script = buildReplaceScript({ appPath, extractedAppPath, workDir, errorFile })
+      const scriptDir = join(root, 'script')
+      await mkdir(scriptDir)
+      const scriptPath = join(scriptDir, 'replace.sh')
+      await writeFile(scriptPath, script, { mode: 0o700 })
+      const env = { ...process.env, PATH: `${binDir}:${process.env.PATH}`, OPEN_MARKER: openMarker }
+      return { appPath, workDir, errorFile, openMarker, scriptPath, env }
+    }
+
+    it.skipIf(process.platform === 'win32')('成功路径:新包就位、旧包与临时目录清掉、调 open 重启且不写错误文件', async () => {
+      const s = await setup()
+      await runFile('/bin/sh', [s.scriptPath], { env: s.env })
+      expect(await readFile(join(s.appPath, 'new.txt'), 'utf8')).toBe('NEW')
+      expect(await readFile(s.openMarker, 'utf8')).toContain(s.appPath)
+      await expect(readFile(join(s.appPath, 'old.txt'), 'utf8')).rejects.toThrow()
+      await expect(readFile(s.errorFile, 'utf8')).rejects.toThrow()
+    })
+
+    it.skipIf(process.platform === 'win32')('旧包目录自身不可写(内含非属主文件等价场景)时也能通过目录改名完成替换,不会嵌套', async () => {
+      const s = await setup()
+      await chmod(s.appPath, 0o555)
+      try {
+        await runFile('/bin/sh', [s.scriptPath], { env: s.env })
+        expect(await readFile(join(s.appPath, 'new.txt'), 'utf8')).toBe('NEW')
+      } finally {
+        await chmod(s.appPath, 0o755).catch(() => undefined)
+      }
+    })
+
+    it.skipIf(process.platform === 'win32')('新包 mv 就位失败时回滚旧包、退出码非 0 写错误文件,并清理 workDir 临时产物', async () => {
+      const s = await setup({ mvFailFromStaged: true })
+      await expect(runFile('/bin/sh', [s.scriptPath], { env: s.env })).rejects.toMatchObject({ code: 1 })
+      expect(await readFile(join(s.appPath, 'old.txt'), 'utf8')).toBe('OLD')
+      expect(await readFile(s.errorFile, 'utf8')).toContain('替换新版本失败')
+      await expect(readFile(join(s.appPath, 'EasyOps.app.new', 'old.txt'), 'utf8')).rejects.toThrow()
+      await expect(readFile(join(s.workDir, 'extract', 'EasyOps.app', 'new.txt'), 'utf8')).rejects.toThrow()
+    })
+
+    it.skipIf(process.platform === 'win32')('上次固定命名的 .old 备份残留删不掉时,本次更新仍能正常完成', async () => {
+      const s = await setup({ leftoverOld: true })
+      const root = join(s.appPath, '..')
+      try {
+        await runFile('/bin/sh', [s.scriptPath], { env: s.env })
+        expect(await readFile(join(s.appPath, 'new.txt'), 'utf8')).toBe('NEW')
+      } finally {
+        await chmod(join(root, 'EasyOps.app.old'), 0o755).catch(() => undefined)
+      }
+    })
+
+    it.skipIf(process.platform === 'win32')('路径含括号正则元字符时,pgrep 能匹配到字面进程路径并等它退出后再替换', { timeout: 12000 }, async () => {
+      const s = await setup({ appName: 'EasyOps (1).app' })
+      const sleeper = spawn('/bin/sh', ['-c', 'sleep 2', `${s.appPath}/Contents/MacOS/EasyOps`], { stdio: 'ignore' })
+      try {
+        const started = Date.now()
+        await runFile('/bin/sh', [s.scriptPath], { env: s.env })
+        // 未转义括号时正则不匹配字面路径,脚本不到 1 秒就会跑完
+        expect(Date.now() - started).toBeGreaterThanOrEqual(1700)
+        expect(await readFile(join(s.appPath, 'new.txt'), 'utf8')).toBe('NEW')
+      } finally {
+        sleeper.kill('SIGKILL')
+      }
+    })
+
+    it.skipIf(process.platform === 'win32')('命令行里仅提到 appPath 的无关进程不会把替换脚本卡住', async () => {
+      const s = await setup()
+      const sleeper = spawn('/bin/sh', ['-c', 'sleep 8', `marker=${s.appPath}`], { stdio: 'ignore' })
+      try {
+        const started = Date.now()
+        await runFile('/bin/sh', [s.scriptPath], { env: s.env })
+        expect(Date.now() - started).toBeLessThan(4000)
+      } finally {
+        sleeper.kill('SIGKILL')
+      }
+    })
   })
 })
 

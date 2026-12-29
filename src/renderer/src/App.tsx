@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Button, Dropdown, Segmented, Space, Typography } from 'antd'
 import { CloseOutlined, FileTextOutlined, SettingOutlined } from '@ant-design/icons'
 import {
@@ -23,6 +23,8 @@ import { useAppStore } from './store/useAppStore'
 import { useTerminalStore } from './store/useTerminalStore'
 import { useUpdateDot } from './hooks/useUpdateDot'
 import { useTabStripScroll } from './hooks/useTabStripScroll'
+import { useDebouncedSettingWrite } from './hooks/useDebouncedSettingWrite'
+import { isDraftDirty } from './utils/drafts'
 import { SETTINGS_CHANGED_EVENT } from './utils/appEvents'
 import { syncLanguageFromSettings, useT } from './i18n'
 
@@ -210,11 +212,13 @@ export function ScriptDetail(): JSX.Element {
   // 页签关闭统一走 requestTabClose:干净页签直接关,带未保存草稿的由 TabCloseGuard 弹确认
   const requestTabClose = useAppStore((s) => s.requestTabClose)
 
-  const selected = scripts.find((s) => s.id === selectedScriptId) ?? null
+  const scriptsById = useMemo(() => new Map(scripts.map((s) => [s.id, s])), [scripts])
+  const selected = (selectedScriptId ? scriptsById.get(selectedScriptId) : undefined) ?? null
   // 页签按打开顺序展示;脚本可能刚被删,reload 会收掉对应页签,这里再兜一层底
-  const tabScripts = openTabs
-    .map((id) => scripts.find((s) => s.id === id))
-    .filter((s): s is Script => Boolean(s))
+  const tabScripts = useMemo(
+    () => openTabs.map((id) => scriptsById.get(id)).filter((s): s is Script => Boolean(s)),
+    [openTabs, scriptsById]
+  )
 
   // 页签条滚动态:滚轮横滚接管 + 两端渐隐的显隐(依赖页签数量变化校正)
   const { stripRef, canScrollLeft, canScrollRight } = useTabStripScroll(tabScripts.length)
@@ -262,8 +266,7 @@ export function ScriptDetail(): JSX.Element {
           const active = tab.id === selectedScriptId
           // 未保存判定与 UnsavedDraftGuard 同口径:草稿存在且不等于已存内容
           // (改了又改回原样的不算未保存,不亮点)
-          const draft = contentDrafts[tab.id]
-          const isDirty = draft !== undefined && draft !== tab.content
+          const isDirty = isDraftDirty(tab, contentDrafts[tab.id])
           // 右键菜单的置灰条件:该侧已经没有页签(用 openTabs 取位,页签数与它一致)
           const tabIndex = openTabs.indexOf(tab.id)
           return (
@@ -435,25 +438,14 @@ function Workspace(): JSX.Element {
     return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, load)
   }, [])
 
-  // 比例落盘防抖 300ms:拖动过程中不必每帧写一次设置,
-  // 松手(或键盘微调暂停)后自然会写一次。加载完成前不回写,免得把默认值盖上去。
-  // 写失败静默降级:布局留在内存,下次拖动或重启自然重试(与折叠态写回同一策略,仅 console 留痕)
-  useEffect(() => {
-    if (!loaded) return
-    const snapshot = `${mainRatio}|${detailRatio}`
-    if (snapshot === lastWrittenRef.current) return
-    const timer = setTimeout(() => {
-      window.api.settings
-        .update({ mainSplitRatio: mainRatio, detailSplitRatio: detailRatio })
-        .then(() => {
-          lastWrittenRef.current = snapshot
-        })
-        .catch((err) => {
-          console.error('[App] 布局比例写盘失败:', err)
-        })
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [loaded, mainRatio, detailRatio])
+  // 比例落盘防抖 300ms(共用 hook):拖动过程中不必每帧写一次设置,松手后落盘一次
+  useDebouncedSettingWrite(
+    loaded,
+    `${mainRatio}|${detailRatio}`,
+    () => window.api.settings.update({ mainSplitRatio: mainRatio, detailSplitRatio: detailRatio }),
+    lastWrittenRef,
+    '[App] 布局比例写盘失败:'
+  )
 
   /** 指针位置 → 百分比(相对容器的内容盒) */
   const ratioFrom = (ref: RefObject<HTMLElement>, clientPos: number, horizontal: boolean): number => {

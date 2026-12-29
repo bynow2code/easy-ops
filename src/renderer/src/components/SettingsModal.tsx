@@ -219,6 +219,9 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   const handleRemoveCustom = async (id: string): Promise<void> => {
+    // 与添加共用 busy 门:customShells 是 get→拼数组→update 的读改写,busy 期间并发删会互相覆盖
+    if (busy) return
+    setBusy(true)
     try {
       const settings = await window.api.settings.get()
       await window.api.settings.update({ customShells: settings.customShells.filter((s) => s.id !== id) })
@@ -229,6 +232,8 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       }
     } catch (err) {
       message.error(toUserMessage(err))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -304,11 +309,11 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         // Cmd+S 或退出保存就会拿导入前的内容静默覆盖刚导入的脚本 —— 必须整体作废
         clearAllContentDrafts()
         reportStats(result.stats)
+        // 只在真正导入成功时同步并广播:取消或半途失败时数据未完整替换,不能触发全局重拉/事件
+        await syncAfterImport()
       }
     } catch (err) {
       message.error(toUserMessage(err))
-    } finally {
-      await syncAfterImport()
     }
   }
 
@@ -402,6 +407,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                       key="remove"
                       size="small"
                       danger
+                      disabled={busy}
                       icon={<DeleteOutlined />}
                       onClick={() => void handleRemoveCustom(shell.id)}
                     />

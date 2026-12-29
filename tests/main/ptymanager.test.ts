@@ -71,11 +71,11 @@ beforeEach(() => {
 const SHELL = { path: '/bin/zsh', args: ['-i'], id: 'zsh', name: 'zsh', source: 'detected' as const }
 
 describe('启动会话', () => {
-  it('返回 runId 与标题,并注册进会话表', async () => {
+  it('返回 runId 与标题,并注册进会话表(可按 runId 写入)', async () => {
     const result = await manager.start({ scriptId: 's1', scriptName: '启动服务', content: 'echo hi', shell: SHELL })
     expect(result.title).toBe('启动服务')
-    expect(manager.list()).toHaveLength(1)
-    expect(manager.list()[0].runId).toBe(result.runId)
+    manager.write(result.runId, 'echo ok')
+    expect(fake.last()!.written).toContain('echo ok')
   })
 
   it('同名脚本第二次启动时标题追加序号', async () => {
@@ -108,11 +108,68 @@ describe('启动会话', () => {
     // 提示符出现前不注入:提前写命令会被 tty 回显成裸命令一行 + 提示符后又重复一行
     expect(pty.written).toHaveLength(0)
 
-    // 提示符到达(即使被切成两个 chunk 也能匹配)→ 注入一次
+    // 提示符到达(即使被切成两个 chunk 也能匹配)→ 确认窗口后注入一次
     pty.emitData('arthur@arthur-PC')
     expect(pty.written).toHaveLength(0)
     pty.emitData(':~$ ')
-    expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`])
+    await vi.waitFor(() => expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`]))
+  })
+
+  it('启动横幅里以 # 或 > 结尾且带换行的行不是提示符,不提前注入', async () => {
+    const { runId } = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo hi', shell: SHELL })
+    const pty = fake.last()!
+    pty.emitData('####################\nWelcome >\n')
+    expect(pty.written).toHaveLength(0)
+    pty.emitData('arthur@host:~$ ')
+    await vi.waitFor(() => expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`]))
+  })
+
+  it('横幅末尾 # 与换行符被切在两段(如 ######## 后隔 20ms 才来 \\n):不提前注入,后续真提示符仍正常触发', async () => {
+    vi.useFakeTimers()
+    try {
+      const { runId } = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo hi', shell: SHELL })
+      const pty = fake.last()!
+      pty.emitData('####################')
+      vi.advanceTimersByTime(20)
+      expect(pty.written).toHaveLength(0)
+
+      // 20ms 后换行符赶到了,说明那只是横幅行尾而不是提示符 —— 取消候选,不能注入
+      pty.emitData('\nWelcome message\n')
+      vi.advanceTimersByTime(500)
+      expect(pty.written).toHaveLength(0)
+
+      // 真正的提示符随后到来:仍能正常注入
+      pty.emitData('arthur@host:~$ ')
+      vi.advanceTimersByTime(60)
+      expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('提示符匹配先等 60ms 确认窗口再注入一次;确认前会话已退出则不再注入', async () => {
+    vi.useFakeTimers()
+    try {
+      const { runId } = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo hi', shell: SHELL })
+      const pty = fake.last()!
+      pty.emitData('user:~$ ')
+      // 刚收到匹配片段不立即写,留出窗口等可能紧随其后的换行
+      expect(pty.written).toHaveLength(0)
+      vi.advanceTimersByTime(60)
+      expect(pty.written).toEqual([`. '/tmp/easyops-test/easyops-${runId}.sh'\n`])
+      vi.advanceTimersByTime(5000)
+      expect(pty.written).toHaveLength(1)
+
+      // 第二次会话:候选已排程但确认前进程退出,待确认定时器被清掉
+      await manager.start({ scriptId: 's2', scriptName: 'b', content: 'echo 2', shell: SHELL })
+      const pty2 = fake.last()!
+      pty2.emitData('user:~$ ')
+      pty2.emitExit(0)
+      vi.advanceTimersByTime(5000)
+      expect(pty2.written).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shell 迟迟不打印提示符时超时兜底注入', async () => {
@@ -151,7 +208,6 @@ describe('启动会话', () => {
     )
     expect(cleaned).toHaveLength(1)
     expect(cleaned[0]).toMatch(/^\/tmp\/easyops-test\/easyops-.+\.sh$/)
-    expect(m.list()).toHaveLength(0)
   })
 
   it('cwd 使用传入的 homeDir', async () => {
@@ -195,10 +251,10 @@ describe('数据流转发', () => {
 
 describe('退出与关闭', () => {
   it('pty 退出时发 pty:exit 并从会话表移除', async () => {
-    await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
+    const { runId } = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
     fake.last()!.emitExit(0)
     expect(emitted.some((e) => e.channel === 'pty:exit')).toBe(true)
-    expect(manager.list()).toHaveLength(0)
+    expect(() => manager.write(runId, 'x')).toThrow()
   })
 
   it('关闭会话时先写 Ctrl+C 再 kill', async () => {
@@ -207,7 +263,7 @@ describe('退出与关闭', () => {
     const pty = fake.last()!
     expect(pty.written).toContain('\x03')
     expect(pty.killed).toBe(true)
-    expect(manager.list()).toHaveLength(0)
+    expect(() => manager.write(runId, 'x')).toThrow()
   })
 
   it('主动关闭后仍会向渲染层发出 pty:exit 事件', async () => {
@@ -225,17 +281,18 @@ describe('退出与关闭', () => {
   })
 
   it('closeAll 关闭全部会话', async () => {
-    await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
-    await manager.start({ scriptId: 's2', scriptName: 'b', content: 'echo', shell: SHELL })
-    expect(manager.list()).toHaveLength(2)
+    const first = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
+    const second = await manager.start({ scriptId: 's2', scriptName: 'b', content: 'echo', shell: SHELL })
     await manager.closeAll()
-    expect(manager.list()).toHaveLength(0)
+    expect(fake.count()).toBe(2)
+    expect(() => manager.write(first.runId, 'x')).toThrow()
+    expect(() => manager.write(second.runId, 'x')).toThrow()
   })
 
   it('disposeAll 关闭全部会话(应用退出路径)', async () => {
-    await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
+    const { runId } = await manager.start({ scriptId: 's1', scriptName: 'a', content: 'echo', shell: SHELL })
     await manager.disposeAll()
-    expect(manager.list()).toHaveLength(0)
+    expect(() => manager.write(runId, 'x')).toThrow()
     expect(fake.last()!.killed).toBe(true)
   })
 })

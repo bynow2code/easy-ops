@@ -1,4 +1,4 @@
-import { app, ipcMain, type BrowserWindow } from 'electron'
+import { app, clipboard, ipcMain, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/types'
 import type { ScriptsStore } from '../store/scripts'
 import type { SettingsStore } from '../store/settings'
@@ -15,6 +15,8 @@ export interface IpcContext {
   settings: SettingsStore
   getWindow: () => BrowserWindow | null
   repoUrl: string
+  /** 安装更新失败且原窗口已关闭时重建主窗口,避免用户面对无窗口状态 */
+  ensureWindow?: () => void
 }
 
 export function registerIpc(ctx: IpcContext): { updaterHandle: ReturnType<typeof registerUpdaterIpc> } {
@@ -43,12 +45,21 @@ export function registerIpc(ctx: IpcContext): { updaterHandle: ReturnType<typeof
 
   ipcMain.handle('app:openExternal', async (_event, payload: { url: string }) => {
     const { shell } = await import('electron')
-    if (/^https?:\/\//i.test(payload.url)) await shell.openExternal(payload.url)
+    if (typeof payload?.url === 'string' && /^https?:\/\//i.test(payload.url)) await shell.openExternal(payload.url)
+  })
+
+  // 沙箱 preload 不暴露 clipboard 模块,由主进程代写;只收字符串防止脏 IPC 参数
+  ipcMain.on('clipboard:writeText', (_event, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text)
   })
 
   ipcMain.handle('settings:get', () => ctx.settings.get())
   ipcMain.handle('settings:update', (_event, payload: { patch: Partial<Settings> }) => ctx.settings.update(payload.patch))
 
-  const updaterHandle = registerUpdaterIpc(ctx.getWindow, () => resolveAppLocale(ctx.settings.get().language))
+  const updaterHandle = registerUpdaterIpc(
+    ctx.getWindow,
+    () => resolveAppLocale(ctx.settings.get().language),
+    ctx.ensureWindow
+  )
   return { updaterHandle }
 }

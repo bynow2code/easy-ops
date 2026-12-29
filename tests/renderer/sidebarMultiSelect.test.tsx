@@ -558,6 +558,24 @@ describe('多选回归(代码审查修复)', () => {
     expect(screen.queryByText(/个脚本删除失败/)).toBeNull()
   })
 
+  it('选中目录内脚本后折叠该目录,再 Ctrl 点别的脚本:隐藏的旧选中项不混进批量删除', async () => {
+    renderSidebar()
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+
+    fireEvent.click(scriptRow('脚本A1'))
+    fireEvent.click(scriptRow('脚本A2'), { ctrlKey: true })
+    expect(isSelected('脚本A1') && isSelected('脚本A2')).toBe(true)
+
+    // 折叠目录A:A1/A2 从屏幕上消失,选区不应继续藏着这两个不可见项
+    fireEvent.click(groupHead('目录A'))
+    expect(screen.queryByText('脚本A1')).toBeNull()
+
+    // 用户现在只看得见脚本B1;Ctrl 点它再右键,绝不能弹「删除 3 个脚本」把隐藏的 A1/A2 一起删掉
+    fireEvent.click(scriptRow('脚本B1'), { ctrlKey: true })
+    const items = await openContextMenuAndReadItems(scriptRow('脚本B1'))
+    expect(items).toEqual(['复制', '删除'])
+  })
+
   it('锚点所在目录被折叠后 Shift:按无锚点处理,不塌缩成空选区(I-A)', async () => {
     // 展开态可见前序 = [脚本A1, 脚本A2, 脚本B1, 脚本B2, 脚本C1]
     renderSidebar(collapsedScripts, collapsedGroups)

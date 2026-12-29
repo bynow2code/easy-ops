@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntdApp, Button, Checkbox, Modal, Space, Tooltip, Typography } from 'antd'
 import { InfoCircleOutlined } from '@ant-design/icons'
 import { useAppStore } from '../store/useAppStore'
+import { isDraftDirty } from '../utils/drafts'
 import { toUserMessage } from '../utils/toUserMessage'
 import { useT } from '../i18n'
 
@@ -12,8 +13,8 @@ import { useT } from '../i18n'
  * 通过 store 的 tabCloseRequest 接收关闭请求。处理语义:
  * - 干净页签直接关;脏页签逐个弹窗询问(不保存 / 取消 / 保存更改)
  * - 取消中止剩余队列;保存失败同样中止(页签保留、草稿不动)
- * - 勾选「始终丢弃」并点了动作按钮后,本次会话内后续关闭直接丢弃不再询问
- *   (取消不记忆勾选 —— 什么都没发生,偏好不该生效)
+ * - 勾选「始终丢弃」并点「不保存」后,本次会话内后续关闭直接丢弃不再询问
+ *   (点「保存更改」不开启丢弃偏好:勾选框语义是丢弃,保存不该开启静默丢弃;取消也不记忆)
  */
 export function TabCloseGuard(): JSX.Element {
   const { message } = AntdApp.useApp()
@@ -43,10 +44,7 @@ export function TabCloseGuard(): JSX.Element {
       return
     }
     const script = scripts.find((s) => s.id === id)
-    const draft = contentDrafts[id]
-    // 未保存判定与页签橙点同口径:改了又改回原样的不算未保存
-    const dirty = script !== undefined && draft !== undefined && draft !== script.content
-    if (!dirty) {
+    if (!isDraftDirty(script, contentDrafts[id])) {
       closeTab(id)
       advance()
       return
@@ -91,8 +89,6 @@ export function TabCloseGuard(): JSX.Element {
       setSaving(true)
       try {
         await store.saveScriptContent(id)
-        // 保存成功后才记忆勾选,失败路径不落偏好(见 discard 分支注释)
-        if (checkbox) store.setAlwaysDiscardTabClose(true)
         store.closeTab(id)
       } catch (err) {
         // 保存失败:页签保留、草稿不动,后续队列中止

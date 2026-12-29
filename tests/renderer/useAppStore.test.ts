@@ -133,32 +133,59 @@ describe('requestTabClose(页签关闭的唯一入口,TabCloseGuard 消费)', ()
 describe('saveScriptContent(内容面板 Cmd/Ctrl+S 与页签关闭确认共用)', () => {
   function mockSaveApi(
     script: Script,
-    update: ReturnType<typeof vi.fn>
+    update: ReturnType<typeof vi.fn>,
+    list: ReturnType<typeof vi.fn> = vi.fn(async () => [script])
   ): void {
     ;(window as unknown as { api: unknown }).api = {
-      scripts: { list: vi.fn(async () => [script]), update },
+      scripts: { list, update },
       groups: { list: vi.fn(async () => []) }
     }
   }
 
-  it('有草稿且不等于已存内容:按草稿值走 IPC 更新,reload 后清掉草稿', async () => {
+  it('有草稿且不等于已存内容:按草稿值走 IPC 更新,直接用返回的新脚本刷新 store 并清草稿(不再调 list reload)', async () => {
     const script = makeScript('a')
-    const update = vi.fn(async () => script)
-    mockSaveApi(script, update)
+    const update = vi.fn(async (_id: string, patch: { content: string }) => ({ ...script, content: patch.content }))
+    const list = vi.fn(async () => [script])
+    mockSaveApi(script, update, list)
     useAppStore.setState({ scripts: [script], contentDrafts: { a: 'echo changed' } })
 
     await useAppStore.getState().saveScriptContent('a')
 
     expect(update).toHaveBeenCalledWith('a', { content: 'echo changed' })
     expect(useAppStore.getState().contentDrafts).toEqual({})
+    expect(useAppStore.getState().scripts[0].content).toBe('echo changed')
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('保存只走一次 scripts.update:不触发 scripts.list 全量重拉,列表中其他脚本的草稿不受影响', async () => {
+    const scriptA = makeScript('a')
+    const scriptB = makeScript('b')
+    const updatedA = { ...scriptA, content: 'echo changed-a' }
+    const update = vi.fn(async () => updatedA)
+    const list = vi.fn(async () => [scriptA, scriptB])
+    ;(window as unknown as { api: unknown }).api = {
+      scripts: { list, update },
+      groups: { list: vi.fn(async () => []) }
+    }
+    useAppStore.setState({
+      scripts: [scriptA, scriptB],
+      contentDrafts: { a: 'echo changed-a', b: 'draft-of-b' }
+    })
+
+    await useAppStore.getState().saveScriptContent('a')
+
+    expect(list).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().scripts.map((s) => s.content)).toEqual(['echo changed-a', 'echo b'])
+    expect(useAppStore.getState().contentDrafts).toEqual({ b: 'draft-of-b' })
   })
 
   it('保存往返期间草稿又变了(继续输入):新输入作为未保存增量保留', async () => {
     const script = makeScript('a')
-    const update = vi.fn(async () => {
+    const update = vi.fn(async (_id: string, patch: { content: string }) => {
       // 模拟 IPC 在途时用户继续输入:草稿从 v1 变到 v2
       useAppStore.setState({ contentDrafts: { a: 'echo v2' } })
-      return script
+      return { ...script, content: patch.content }
     })
     mockSaveApi(script, update)
     useAppStore.setState({ scripts: [script], contentDrafts: { a: 'echo v1' } })
@@ -168,6 +195,7 @@ describe('saveScriptContent(内容面板 Cmd/Ctrl+S 与页签关闭确认共用)
     // 落盘的是发起保存那一刻的值,飞行期间的新输入留在草稿里
     expect(update).toHaveBeenCalledWith('a', { content: 'echo v1' })
     expect(useAppStore.getState().contentDrafts).toEqual({ a: 'echo v2' })
+    expect(useAppStore.getState().scripts[0].content).toBe('echo v1')
   })
 
   it('没有草稿或草稿等于已存内容:空操作,不发 IPC', async () => {

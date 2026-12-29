@@ -156,6 +156,64 @@ describe('config:import', () => {
     expect(result.stats.warnings.join('\n')).toContain('/definitely/not/here')
   })
 
+  it('settings 落盘失败发生在替换脚本之前:导入抛错且原脚本保持不变,不留半替换状态', async () => {
+    const target = path.join(tmpDir, 'settings-fail-import.json')
+    const beforeScripts = scripts.listScripts()
+    const beforeGroups = scripts.listGroups()
+    const beforeSettings = settings.get()
+
+    // 先导出一份当前配置作为有效导入文件
+    mock.__state.canceled = false
+    mock.__state.savePath = target
+    await call('config:export')
+
+    // 改一下当前磁盘上的脚本,便于区分「旧脚本还在」与「被导入文件替换过」
+    scripts.replaceAll({
+      scripts: beforeScripts.map((s) => ({ ...s, content: 'echo PRE_IMPORT_SENTINEL' })),
+      groups: beforeGroups
+    })
+    const expectedScripts = scripts.listScripts()
+
+    const spy = vi.spyOn(settings, 'update').mockImplementationOnce(() => {
+      throw new Error('settings disk full')
+    })
+    mock.__state.openPath = target
+    try {
+      await expect(call('config:import')).rejects.toThrow('settings disk full')
+      expect(scripts.listScripts()).toEqual(expectedScripts)
+      expect(settings.get()).toEqual(beforeSettings)
+    } finally {
+      spy.mockRestore()
+      scripts.replaceAll({ scripts: beforeScripts, groups: beforeGroups })
+    }
+  })
+
+  it('settings 写成功但 scripts replaceAll 失败时:回滚已写入的 settings,不留半份导入', async () => {
+    const target = path.join(tmpDir, 'scripts-fail-import.json')
+    const beforeScripts = scripts.listScripts()
+    const beforeGroups = scripts.listGroups()
+    // 先导出当前 theme=dark 作为导入文件,再把当前设置改成 theme=light 与文件区分开
+    mock.__state.canceled = false
+    mock.__state.savePath = target
+    await call('config:export')
+    settings.update({ ...settings.get(), theme: 'light' })
+    const previousTheme = settings.get().theme
+    mock.__state.openPath = target
+
+    const spy = vi.spyOn(scripts, 'replaceAll').mockImplementationOnce(() => {
+      throw new Error('scripts disk full')
+    })
+    try {
+      await expect(call('config:import')).rejects.toThrow('scripts disk full')
+      expect(settings.get().theme).toBe(previousTheme)
+      expect(scripts.listScripts()).toEqual(beforeScripts)
+      expect(scripts.listGroups()).toEqual(beforeGroups)
+    } finally {
+      spy.mockRestore()
+      settings.update({ theme: 'dark' })
+    }
+  })
+
   it('导入非法文件时抛中文错误且原数据保持不变', async () => {
     const badFile = path.join(tmpDir, 'bad.json')
     await fs.writeFile(badFile, '{ not json', 'utf8')

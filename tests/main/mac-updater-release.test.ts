@@ -65,8 +65,8 @@ let updater: ReturnType<typeof createMacUpdater>
 beforeEach(async () => {
   const fsp = await import('node:fs/promises')
   delete (globalThis as { __macTestTmp?: string }).__macTestTmp
-  state.userData = await fsp.mkdtemp(path.join(os.tmpdir(), 'easyops-mac-ud-'))
-  state.tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'easyops-mac-tmp-'))
+  state.userData = await fsp.mkdtemp(path.resolve(os.tmpdir(), 'easyops-mac-ud-'))
+  state.tmpDir = await fsp.mkdtemp(path.resolve(os.tmpdir(), 'easyops-mac-tmp-'))
   ;(globalThis as { __macTestTmp?: string }).__macTestTmp = state.tmpDir
   state.openedUrls = []
   events = []

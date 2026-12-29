@@ -37,6 +37,13 @@ export function buildFillScript(text: string, waitTimeoutMs = 10000): string {
   return `(async () => {
   const TEXT = ${literal};
   const WAIT_MS = ${waitTimeoutMs};
+  // 页面内互斥:新一轮注入一开始就掐掉上一轮仍在 MutationObserver 里等输入框的旧脚本,
+  // 否则外层 token 只能拦「尚未注入」的请求,已注入的旧脚本还会在新文本之后写入覆盖
+  let cancelled = false;
+  if (typeof window.__easyopsCancelFill === 'function') {
+    try { window.__easyopsCancelFill(); } catch (_) {}
+  }
+  window.__easyopsCancelFill = null;
   const selectors = [
     'textarea',
     // contenteditable 有三种写法:"true"、""(空串也是可编辑)、"plaintext-only"。
@@ -75,24 +82,28 @@ export function buildFillScript(text: string, waitTimeoutMs = 10000): string {
       }
       let settled = false;
       let timer;
+      const finish = (value, isCancel) => {
+        if (settled) return;
+        settled = true;
+        if (isCancel) cancelled = true;
+        observer.disconnect();
+        clearTimeout(timer);
+        if (window.__easyopsCancelFill === cancel) window.__easyopsCancelFill = null;
+        resolve(value);
+      };
+      const cancel = () => finish(null, true);
       const observer = new MutationObserver(() => {
         const element = findComposer();
         if (!element || settled) return;
-        settled = true;
-        observer.disconnect();
-        clearTimeout(timer);
-        resolve(element);
+        finish(element, false);
       });
-      timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        observer.disconnect();
-        resolve(null);
-      }, WAIT_MS);
+      timer = setTimeout(() => finish(null, false), WAIT_MS);
+      window.__easyopsCancelFill = cancel;
       observer.observe(document.documentElement, { childList: true, subtree: true });
     });
 
   const element = await waitForComposer();
+  if (cancelled) return JSON.stringify({ ok: false, reason: 'aborted' });
   if (!element) return JSON.stringify({ ok: false, reason: 'not-found' });
 
   const tag = element.tagName.toLowerCase();

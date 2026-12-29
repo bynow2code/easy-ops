@@ -372,6 +372,13 @@ describe('脚本复制', () => {
     expect(copy.shellId).toBe('bash')
   })
 
+  it('提供 content 覆盖时副本用覆盖内容,且不影响原脚本', () => {
+    const s = store.createScript({ name: '构建', content: 'echo old', groupId: null })
+    const copy = store.duplicateScript(s.id, 'echo draft')
+    expect(copy.content).toBe('echo draft')
+    expect(store.listScripts().find((x) => x.id === s.id)!.content).toBe('echo old')
+  })
+
   it('副本名称在原名称后追加「副本」', () => {
     const s = store.createScript({ name: '构建', content: 'echo build', groupId: null })
     expect(store.duplicateScript(s.id).name).toBe('构建 副本')

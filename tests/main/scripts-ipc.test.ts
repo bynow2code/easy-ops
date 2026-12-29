@@ -66,6 +66,18 @@ describe('script:duplicate', () => {
     expect(data.scripts).toHaveLength(2)
   })
 
+  it('传入 content 覆盖时用草稿内容做副本,不传时仍用落盘内容', () => {
+    invoke('script:create', { name: '构建', content: 'echo old', groupId: null, shellId: 'bash' })
+    const id = data.scripts[0].id
+
+    const withDraft = invoke('script:duplicate', { id, content: 'echo draft' }) as { id: string; content: string }
+    expect(withDraft.content).toBe('echo draft')
+    expect(data.scripts.find((s) => s.id === withDraft.id)!.content).toBe('echo draft')
+
+    const withoutDraft = invoke('script:duplicate', { id }) as { content: string }
+    expect(withoutDraft.content).toBe('echo old')
+  })
+
   it('复制不存在的脚本时抛错', () => {
     expect(() => invoke('script:duplicate', { id: 'nope' })).toThrowError(/不存在/)
   })

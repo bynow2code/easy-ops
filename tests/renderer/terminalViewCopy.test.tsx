@@ -129,4 +129,23 @@ describe('终端复制接线', () => {
 
     expect(handled).toBe(true)
   })
+
+  it('卸载时用 null 注销 writer,不让 Dock 的 writers 表残留已 dispose 的终端闭包', () => {
+    setupApi()
+    const writerCalls: Array<[string, unknown]> = []
+    const view = render(
+      <ThemeProvider mode="light" onModeChange={() => undefined}>
+        <TerminalView
+          runId="r1"
+          active
+          onRegisterWriter={(id, writer) => writerCalls.push([id, writer])}
+        />
+      </ThemeProvider>
+    )
+    expect(writerCalls[0][0]).toBe('r1')
+    expect(typeof writerCalls[0][1]).toBe('function')
+
+    view.unmount()
+    expect(writerCalls.at(-1)).toEqual(['r1', null])
+  })
 })

@@ -202,3 +202,33 @@ describe('fillAfterLoad:页面可执行脚本后注入一次', () => {
     expect(result.reason).toBe('no-target')
   })
 })
+
+describe('页面内并发注入互斥(在 jsdom 里真跑注入脚本)', () => {
+  it('第二次注入会立刻取消第一次仍在 MutationObserver 里等待的旧脚本,旧文本绝不后写入覆盖新文本', async () => {
+    document.body.innerHTML = ''
+    const originalGetRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ width: 300, height: 40, top: 0, left: 0, bottom: 40, right: 300, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    try {
+      const runScript = (text: string): Promise<unknown> =>
+        new Function(`return ${buildFillScript(text, 5000)}`)() as Promise<unknown>
+
+      // 第一次:页面还没有输入框,P1 的 observer 挂起等待
+      const p1 = runScript('first-text')
+      // 给页面画出输入框,随后立刻发第二次注入(在 P1 的 MutationObserver 回调跑之前取消它)
+      const area = document.createElement('textarea')
+      document.body.appendChild(area)
+      const p2 = runScript('second-text')
+
+      const [r1, r2] = await Promise.all([p1, p2])
+      expect(parseFillResult(r1).ok).toBe(false)
+      expect(parseFillResult(r1).reason).toBe('aborted')
+      expect(parseFillResult(r2).ok).toBe(true)
+      expect(area.value).toBe('second-text')
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalGetRect
+      document.body.innerHTML = ''
+      delete (window as unknown as { __easyopsCancelFill?: unknown }).__easyopsCancelFill
+    }
+  })
+})

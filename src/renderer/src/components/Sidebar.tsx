@@ -13,10 +13,12 @@ import {
 import type { Group, Script } from '../../../shared/types'
 import { useAppStore } from '../store/useAppStore'
 import { terminalActions } from '../store/useTerminalStore'
+import { useCollapsedGroups } from '../hooks/useCollapsedGroups'
+import { isDraftDirty } from '../utils/drafts'
+import { groupSubtreeIds } from '../utils/groupTree'
 import { toUserMessage } from '../utils/toUserMessage'
-import { SETTINGS_CHANGED_EVENT } from '../utils/appEvents'
 import { computeDropAction, insertIntoSiblings, type DragItem, type DropPosition, type DropTarget } from '../utils/treeDnd'
-import { buildBatchDeletePlan, rangeBetween, resolveShiftAnchor } from '../utils/multiSelect'
+import { buildBatchDeletePlan, nextCtrlSelection, rangeBetween, resolveShiftAnchor } from '../utils/multiSelect'
 import { useI18nStore, useT } from '../i18n'
 
 /**
@@ -170,81 +172,8 @@ export function Sidebar(): JSX.Element {
     { key: 'delete', label: t('common.delete'), danger: true }
   ]
 
-  /** 折叠的分组 id 集合;搜索时强制全部展开,保证结果可见 */
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set())
-
-  // 折叠状态跨重启持久化:挂载时从设置读入,变化后防抖写回(与分栏比例同款「loaded 门 + 防抖」)。
-  // 读入与 reload 用 Promise.all 绑定:保证写盘 prune 时 groups 已进 store,
-  // 否则目录列表慢于防抖计时器时,空 groups 会把已存折叠状态误清空。
-  const [collapsedLoaded, setCollapsedLoaded] = useState(false)
-  // 上次成功写入(或读入)的折叠集合序列化值:相同则跳过写盘。
-  // 三重作用——消除每次启动的幂等写;读失败时守卫住空集合,绝不能把降级态
-  // 落盘覆盖用户已存状态(那是一次瞬时 IPC 故障换来的数据丢失);连续点击只落最终值
-  const lastWrittenRef = useRef<string | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const [settings] = await Promise.all([window.api.settings.get(), reload()])
-        if (cancelled) return
-        const stored = Array.isArray(settings.collapsedGroupIds) ? settings.collapsedGroupIds : []
-        const valid = new Set(useAppStore.getState().groups.map((g) => g.id))
-        const pruned = stored.filter((id) => valid.has(id))
-        setCollapsedIds(new Set(pruned))
-        // 读入值(去掉盘上残留死 id 后)即为已落盘基线:死 id 留在盘上无害,
-        // 下次真实变更触发写盘时自然被清掉
-        lastWrittenRef.current = JSON.stringify(pruned)
-        setCollapsedLoaded(true)
-      } catch (err) {
-        // 读失败时放弃持久化(不翻 loaded):本会话折叠只存在内存,
-        // 绝不能把降级用的空集合写盘覆盖用户已存状态
-        console.error('[Sidebar] 折叠状态读取失败,本次会话不再持久化折叠状态:', err)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [reload])
-  useEffect(() => {
-    if (!collapsedLoaded) return
-    const timer = setTimeout(() => {
-      const valid = new Set(useAppStore.getState().groups.map((g) => g.id))
-      const ids = [...collapsedIds].filter((id) => valid.has(id))
-      const next = JSON.stringify(ids)
-      if (next === lastWrittenRef.current) return
-      void window.api.settings
-        .update({ collapsedGroupIds: ids })
-        .then(() => {
-          // 写成功才推进基线:失败的写入下个变更会自动重试
-          lastWrittenRef.current = next
-        })
-        .catch((err) => {
-          console.error('[Sidebar] 折叠状态写盘失败:', err)
-        })
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [collapsedIds, collapsedLoaded])
-  useEffect(() => {
-    // 导入配置会把主进程折叠状态重置为全展开:本地同步刷新并推进写盘基线,
-    // 否则界面留着旧折叠态,下次折叠还会把旧列表写回覆盖导入结果
-    const onSettingsChanged = (): void => {
-      void window.api.settings
-        .get()
-        .then((settings) => {
-          const valid = new Set(useAppStore.getState().groups.map((g) => g.id))
-          const stored = Array.isArray(settings.collapsedGroupIds) ? settings.collapsedGroupIds : []
-          const pruned = stored.filter((id) => valid.has(id))
-          setCollapsedIds(new Set(pruned))
-          lastWrittenRef.current = JSON.stringify(pruned)
-          setCollapsedLoaded(true)
-        })
-        .catch((err) => {
-          console.error('[Sidebar] 导入后折叠状态读取失败:', err)
-        })
-    }
-    window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
-    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
-  }, [])
+  // 折叠的分组 id 集合与跨重启持久化统一在 hook 里;搜索时强制全部展开保证结果可见
+  const { collapsedIds, setCollapsedIds } = useCollapsedGroups()
 
   const searching = search.trim().length > 0
 
@@ -289,9 +218,6 @@ export function Sidebar(): JSX.Element {
     setAnchorId(null)
     selectionClearedRef.current = true
   }
-  // 选区与当前列表求交:确认框打开/删除期间列表变化时,脏 id 不参与计数与批量操作
-  const validSelected = useMemo(() => scripts.filter((s) => selectedIds.has(s.id)), [scripts, selectedIds])
-
   // 整树构建:目录按 order 排好后按 parentId 挂到父节点,父缺失的(含旧孤儿数据)落顶层;
   // 无分组脚本(groupId 缺失或指向已删目录)直接作为顶层行渲染,排在所有顶层目录之后。
   // 搜索按 Postman 逻辑剪枝(在 prune 里做,这里喂全量 scripts):
@@ -395,11 +321,27 @@ export function Sidebar(): JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // 选区与当前可见列表求交:不可见(所在目录折叠)或已删的 id 不参与计数与批量删除
+  const visibleScriptIds = useMemo(() => new Set(flatScriptIds), [flatScriptIds])
+  const validSelected = useMemo(
+    () => scripts.filter((s) => selectedIds.has(s.id) && visibleScriptIds.has(s.id)),
+    [scripts, selectedIds, visibleScriptIds]
+  )
+
   const isExpanded = (key: string): boolean => searching || !collapsedIds.has(key)
 
   const toggleGroup = (key: string): void => {
     // 搜索时分组被强制展开,此时点头部若改折叠状态,视觉无反馈(清掉搜索才会显现),直接忽略
     if (searching) return
+    if (!collapsedIds.has(key)) {
+      // 折叠时把该分组子树内已选的脚本一并清出多选,免得隐藏的选中项被右键批量菜单带去删除
+      const subtree = groupSubtreeIds(groups, key)
+      const hiddenIds = new Set(scripts.filter((s) => s.groupId && subtree.has(s.groupId)).map((s) => s.id))
+      setSelectedIds((prev) => {
+        const next = new Set([...prev].filter((id) => !hiddenIds.has(id)))
+        return next.size === prev.size ? prev : next
+      })
+    }
     setCollapsedIds((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -590,7 +532,11 @@ export function Sidebar(): JSX.Element {
 
   const handleDuplicateScript = async (script: Script): Promise<void> => {
     try {
-      const created = await window.api.scripts.duplicate(script.id)
+      // 与 handleRun 一致:有未保存草稿时副本复制正在看的草稿,否则回落已存内容
+      const draft = useAppStore.getState().contentDrafts[script.id]
+      const created = draft !== undefined
+        ? await window.api.scripts.duplicate(script.id, draft)
+        : await window.api.scripts.duplicate(script.id)
       await reload()
       selectScript(created.id)
       message.success(t('script.duplicateOk', { name: created.name }))
@@ -599,11 +545,19 @@ export function Sidebar(): JSX.Element {
     }
   }
 
+  // 未保存草稿附加告警:删除是不可逆的,草稿里的修改不会随确认框保存下来,必须在确认前明说
+  const unsavedNote = (dirtyCount: number): string => {
+    if (dirtyCount <= 0) return ''
+    if (dirtyCount === 1) return ` ${t('delete.unsavedWarningOne')}`
+    return ` ${t('delete.unsavedWarningCount', { count: dirtyCount })}`
+  }
+
   const handleDeleteScript = (script: Script): void => {
+    const dirty = isDraftDirty(script, useAppStore.getState().contentDrafts[script.id]) ? 1 : 0
     modal.confirm({
       centered: true,
       title: t('script.deleteTitle'),
-      content: t('script.deleteConfirm', { name: script.name }),
+      content: `${t('script.deleteConfirm', { name: script.name })}${unsavedNote(dirty)}`,
       okText: t('common.delete'),
       okButtonProps: { danger: true },
       cancelText: t('common.cancel'),
@@ -630,10 +584,15 @@ export function Sidebar(): JSX.Element {
       message.warning(t('script.goneWarning'))
       return
     }
+    const { contentDrafts: drafts, scripts: currentScripts } = useAppStore.getState()
+    const targetIds = new Set(plan.targets.map((item) => item.id))
+    const dirtyCount = currentScripts.filter(
+      (s) => targetIds.has(s.id) && isDraftDirty(s, drafts[s.id])
+    ).length
     modal.confirm({
       centered: true,
       title: t('script.deleteTitle'),
-      content: plan.content,
+      content: `${plan.content}${unsavedNote(dirtyCount)}`,
       okText: t('common.delete'),
       okButtonProps: { danger: true },
       cancelText: t('common.cancel'),
@@ -658,11 +617,16 @@ export function Sidebar(): JSX.Element {
   }
 
   const handleDeleteGroup = (group: Group): void => {
-    // 删除一律级联:确认文案只交代「连子分组与脚本一并删」+ 不可撤销,不列数量
+    // 删除一律级联:确认文案只交代「连子分组与脚本一并删」+ 不可撤销;有未保存草稿时额外点明草稿数
+    const subtree = groupSubtreeIds(groups, group.id)
+    const { contentDrafts: drafts } = useAppStore.getState()
+    const dirtyCount = scripts.filter(
+      (s) => s.groupId && subtree.has(s.groupId) && isDraftDirty(s, drafts[s.id])
+    ).length
     modal.confirm({
       centered: true,
       title: t('group.deleteTitle'),
-      content: t('group.deleteConfirm', { name: group.name }),
+      content: `${t('group.deleteConfirm', { name: group.name })}${unsavedNote(dirtyCount)}`,
       okText: t('common.delete'),
       okButtonProps: { danger: true },
       cancelText: t('common.cancel'),
@@ -709,18 +673,8 @@ export function Sidebar(): JSX.Element {
     }
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault()
-      setSelectedIds((prev) => {
-        // 首次 Ctrl 单击:把当前详情选中的行一并纳入,否则它会丢高亮。
-        // 但用户刚主动清空过选区(Esc/搜索)时不播种 —— 此时他期望「只选我点的这一行」,
-        // 播种会把上次点过的行偷偷拉回来,右键批量删除就多删一个(审查 C2)
-        const base =
-          !wasCleared && prev.size === 0
-            ? new Set<string>(selectedScriptId ? [selectedScriptId] : [])
-            : new Set(prev)
-        if (base.has(script.id)) base.delete(script.id)
-        else base.add(script.id)
-        return base
-      })
+      // 首次 Ctrl 单击播种详情选中行仅限它仍可见;主动清空过或不可见(目录已折叠)都不播种
+      setSelectedIds((prev) => nextCtrlSelection(prev, script.id, selectedScriptId, visibleScriptIds, wasCleared))
       setAnchorId(script.id)
       selectScript(script.id)
       return

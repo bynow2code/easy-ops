@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDebouncedSettingWrite } from '../hooks/useDebouncedSettingWrite'
 import { App, Button, Dropdown, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import {
@@ -170,13 +171,16 @@ export function WebPanel(): JSX.Element | null {
   // 终端卡片「复制上下文问 AI」:带上文本时顺手填进输入框,不带就只展开(旧行为)。
   // 面板已经展开时 setOpen(true) 是空操作,不会打断当前页面
   useEffect(() => {
+    let pendingTimer: number | null = null
     const handleOpen = (event: Event): void => {
       setOpen(true)
       const text = (event as CustomEvent<WebPanelOpenDetail>).detail?.text
       if (!text) return
 
-      // 等这一帧渲染完:首次展开时 webview 是刚挂载的,ref 要到渲染后才有值
-      window.setTimeout(() => {
+      // 等这一帧渲染完:首次展开时 webview 是刚挂载的,ref 要到渲染后才有值;连点时取消上一帧未执行的定时器
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer)
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = null
         const element = webviewRef.current
         if (!element) return
         const token = fillTokenRef.current + 1
@@ -198,7 +202,11 @@ export function WebPanel(): JSX.Element | null {
     }
 
     window.addEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
-    return () => window.removeEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
+    return () => {
+      window.removeEventListener(WEB_PANEL_OPEN_EVENT, handleOpen)
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer)
+      fillTokenRef.current += 1
+    }
   }, [message, t])
 
   // 进入最大化的那一刻收起面板。必须等设置读完(loaded)再判,否则会被
@@ -215,23 +223,14 @@ export function WebPanel(): JSX.Element | null {
     if (open) setEverOpened(true)
   }, [open])
 
-  // 开合与高度防抖 300ms 落盘:拖动过程中不必每帧写一次
-  useEffect(() => {
-    if (!loaded) return
-    const snapshot = `${open}|${ratio}`
-    if (snapshot === lastWrittenRef.current) return
-    const timer = setTimeout(() => {
-      window.api.settings
-        .update({ webPanelOpen: open, webPanelRatio: ratio })
-        .then(() => {
-          lastWrittenRef.current = snapshot
-        })
-        .catch((err) => {
-          console.error('[WebPanel] 面板布局写盘失败:', err)
-        })
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [loaded, open, ratio])
+  // 开合与高度防抖 300ms 落盘(共用 hook):拖动过程中不必每帧写一次
+  useDebouncedSettingWrite(
+    loaded,
+    `${open}|${ratio}`,
+    () => window.api.settings.update({ webPanelOpen: open, webPanelRatio: ratio }),
+    lastWrittenRef,
+    '[WebPanel] 面板布局写盘失败:'
+  )
 
   const site = resolveWebPanelSite(sites, siteId)
 

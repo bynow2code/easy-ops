@@ -101,7 +101,11 @@ export function TerminalDock(): JSX.Element {
     syncBackTop(listRef.current)
   }, [sessions.length, maximizedRunId, syncBackTop])
 
-  const registerWriter = useCallback((runId: string, writer: (chunk: string) => void) => {
+  const registerWriter = useCallback((runId: string, writer: ((chunk: string) => void) | null) => {
+    if (!writer) {
+      writers.current.delete(runId)
+      return
+    }
     writers.current.set(runId, writer)
     const pending = buffers.current.get(runId)
     if (pending && pending.length > 0) {

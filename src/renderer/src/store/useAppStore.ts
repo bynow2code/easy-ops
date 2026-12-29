@@ -152,8 +152,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     // 记住本次保存的值:保存走 IPC 往返,期间用户可能继续输入(草稿已变)。
     // 只有草稿仍等于保存值时才清除,否则保留 —— 让飞行期间的输入作为未保存增量继续存在。
     const savedValue = draft
-    await window.api.scripts.update(scriptId, { content: savedValue })
-    await get().reload()
+    const updated = await window.api.scripts.update(scriptId, { content: savedValue })
+    // 直接用 update 返回的新脚本更新 store,不再调 reload() 全量重拉:
+    // 避免紧随的 list 失败被吞掉后仍清草稿,导致编辑器回跳旧内容
+    set((state) => ({
+      scripts: state.scripts.map((s) => (s.id === scriptId ? updated : s))
+    }))
     const latestDraft = get().contentDrafts[scriptId]
     if (latestDraft === undefined || latestDraft === savedValue) get().clearContentDraft(scriptId)
   },

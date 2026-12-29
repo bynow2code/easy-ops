@@ -13,6 +13,7 @@ import {
   DEFAULT_WEB_PANEL_RATIO,
   defaultWebPanelSites,
   dropLegacyPresetSites,
+  migrateWebPanelPresetNames,
   normalizeWebPanelSites,
   resolveWebPanelSite
 } from '../../shared/webPanel'
@@ -167,7 +168,7 @@ export function filterPortableSettings(
   // 站点列表跟着配置走(换机器后不用重新加),但脏 URL 一律丢弃;
   // 字段缺失 = 旧版本导出的文件,回落到预设;明确是空数组则尊重「来源机器把站点删光了」
   const webPanelSites = Array.isArray(source.webPanelSites)
-    ? dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites))
+    ? migrateWebPanelPresetNames(dropLegacyPresetSites(normalizeWebPanelSites(source.webPanelSites)))
     : defaultWebPanelSites()
   const webPanelSite = resolveWebPanelSite(webPanelSites, source.webPanelSiteId ?? '')
 

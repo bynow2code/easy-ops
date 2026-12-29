@@ -1,18 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { App as AntdApp, Button, Modal, Space, Typography } from 'antd'
 import { useAppStore } from '../store/useAppStore'
+import { dirtyDrafts as findDirtyDrafts } from '../utils/drafts'
 import { toUserMessage } from '../utils/toUserMessage'
 import { useT } from '../i18n'
 
-/** 取草稿存在且不等于已存内容的脚本(与页签橙点、TabCloseGuard 同口径) */
 function dirtyDrafts(): { id: string; value: string }[] {
   const { contentDrafts, scripts } = useAppStore.getState()
-  return Object.entries(contentDrafts)
-    .filter(([id, value]) => {
-      const script = scripts.find((s) => s.id === id)
-      return script !== undefined && script.content !== value
-    })
-    .map(([id, value]) => ({ id, value }))
+  return findDirtyDrafts(contentDrafts, scripts)
 }
 
 /**
@@ -32,11 +27,8 @@ export function UnsavedDraftGuard(): JSX.Element {
   const savingRef = useRef(false)
   const allowUnloadRef = useRef(false)
 
-  // 订阅 contentDrafts/scripts 用于实时刷新弹窗里的草稿个数
-  const count = Object.keys(contentDrafts).filter((id) => {
-    const script = scripts.find((s) => s.id === id)
-    return script !== undefined && contentDrafts[id] !== script.content
-  }).length
+  // 订阅 contentDrafts/scripts 用于实时刷新弹窗里的草稿个数(Map 索引一次,O(S+D))
+  const count = useMemo(() => findDirtyDrafts(contentDrafts, scripts).length, [contentDrafts, scripts])
 
   useEffect(() => {
     let enabled = false

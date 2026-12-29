@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildBatchDeletePlan,
+  nextCtrlSelection,
   rangeBetween,
   resolveShiftAnchor
 } from '../../src/renderer/src/utils/multiSelect'
@@ -109,5 +110,24 @@ describe('resolveShiftAnchor(Shift 锚点有效性判定)', () => {
 
   it('空列表(搜索无结果):任何锚点都作废', () => {
     expect(resolveShiftAnchor([], 's1', false)).toBeNull()
+  })
+})
+
+describe('nextCtrlSelection(Ctrl 单击与播种)', () => {
+  const visible = new Set(['s3', 's4'])
+
+  it('空选区首次 Ctrl 单击:详情选中的脚本若仍可见则一并播种,不可见(所在目录已折叠)则不播种', () => {
+    expect([...nextCtrlSelection(new Set(), 's3', 's4', visible, false)].sort()).toEqual(['s3', 's4'])
+    // s2 藏在折叠目录里,不在 visible 中:Ctrl 点 s3 只能选 s3,不能把 s2 偷偷拉回来
+    expect([...nextCtrlSelection(new Set(), 's3', 's2', visible, false)]).toEqual(['s3'])
+  })
+
+  it('用户主动清空过(Cleared=true)或非空选区:不额外播种详情选中行', () => {
+    expect([...nextCtrlSelection(new Set(), 's3', 's4', visible, true)]).toEqual(['s3'])
+    expect([...nextCtrlSelection(new Set(['s1']), 's3', 's4', visible, false)].sort()).toEqual(['s1', 's3'])
+  })
+
+  it('Ctrl 单击已在选区里的行会把它移出', () => {
+    expect([...nextCtrlSelection(new Set(['s3']), 's3', 's4', visible, false)]).toEqual([])
   })
 })

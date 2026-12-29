@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { app, dialog, ipcMain } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { createUpdater, type Updater, type UpdateEvent } from '../updater'
 import { consumeMacUpdateError } from '../updater/mac'
@@ -27,7 +27,8 @@ export function isReplayableUpdateEvent(event: UpdateEvent): boolean {
 
 export function registerUpdaterIpc(
   getWindow: () => BrowserWindow | null,
-  getLocale?: () => ResolvedLocale
+  getLocale?: () => ResolvedLocale,
+  ensureWindow?: () => void
 ): UpdaterIpcHandle {
   const loc = (): ResolvedLocale => getLocale?.() ?? 'zh'
   // 设置面板由 antd Modal 包裹,首次打开前 children 不渲染,启动时(3s 后)推送的事件会被丢弃,
@@ -57,8 +58,9 @@ export function registerUpdaterIpc(
 
   // 「重启并安装」先走正常 app.quit(),由未保存草稿守卫决定保存/放弃/取消;
   // 全部窗口真正关闭(will-quit,不会被 beforeunload 再拦下)后才执行安装。
-  // will-quit 里先 preventDefault 挂起退出,等 install() 完成(mac 异步写脚本并 spawn 替换脚本)
-  // 再调 app.quit() 放行真正退出;若失败或超时也保证退出,不会把应用卡在无窗口状态。
+  // will-quit 里先 preventDefault 挂起退出,等 install() 完成(mac 异步写脚本并 spawn 替换脚本):
+  // 只有真正装好/拉起(install 返回非 false)才 app.quit() 放行;回退手动下载或失败时复位状态并保活窗口,
+  // 绝不把应用关掉却没装上。
   let installState: 'idle' | 'requested' | 'running' | 'done' = 'idle'
 
   app.on('will-quit', (event) => {
@@ -67,12 +69,29 @@ export function registerUpdaterIpc(
     installState = 'running'
     Promise.resolve()
       .then(() => updater.install())
-      .catch((err: unknown) => {
-        console.error('[EasyOps] 退出时安装更新失败:', err)
-      })
-      .finally(() => {
+      .then((started) => {
+        if (started === false) {
+          installState = 'idle'
+          ensureWindow?.()
+          // 没装上时必须让用户当场知道原因:mac 多半已发具体 error 并打开下载页,Linux 未发时这里补一条;
+          // 原生弹窗不依赖新窗口 React 何时挂载完(避免只剩缓存 lastEvent 却看不到提示)
+          if (lastEvent?.status !== 'error') {
+            emit({ status: 'error', message: mt('updater.installNotCompleted', loc()) })
+          }
+          const detail = lastEvent?.status === 'error' ? lastEvent.message : mt('updater.installNotCompleted', loc())
+          void dialog.showMessageBox({ type: 'error', title: 'EasyOps', message: detail }).catch(() => undefined)
+          return
+        }
         installState = 'done'
         app.quit()
+      })
+      .catch((err: unknown) => {
+        console.error('[EasyOps] 退出时安装更新失败:', err)
+        const message = err instanceof Error ? err.message : String(err)
+        installState = 'idle'
+        emit({ status: 'error', message })
+        ensureWindow?.()
+        void dialog.showMessageBox({ type: 'error', title: 'EasyOps', message }).catch(() => undefined)
       })
   })
 
