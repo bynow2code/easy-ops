@@ -114,13 +114,13 @@ env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS npm run dev -- --noSandbox --remoteD
 node scripts/build-icons.mjs
 ```
 
-- 图形含义：宝石蓝（`#2F6BDE`）底上后方两张叠放的脚本卡片 + 前景薄荷绿运行卡 + 深色终端提示符 `>_`（表达「脚本收纳 + 在终端一键运行」，不用 ▶ 以免像播放器；蓝底配薄荷绿在深浅任务栏上外框都清晰）
+- 图形含义：宝石蓝（`#2F6BDE`）圆角方底上后方两张叠放的脚本卡片 + 前景薄荷绿运行卡 + 深色终端提示符 `>_`（表达「脚本收纳 + 在终端一键运行」，不用 ▶ 以免像播放器；蓝底保证深浅壁纸/任务栏下卡片轮廓一致清晰）
 - 四类产物在**任意操作系统**都能一次生成：`build/icon.png`（1024 主图）、`build/icons/`（16–512 各档 hicolor PNG 集，`linux.icon` 实际指向它，每次同步由 `render(size)` 重新生成）、`build/icon.icns`（macOS，纯 JS `encodeIcns` 把各档原生渲染 PNG 打包成现代 ICNS PNG 块，不再依赖 macOS `iconutil`）、`build/icon.ico`（Windows，用 electron-builder 自带的转换器生成；若转换器未返回产物脚本会直接报错退出）。`tests/main/appIcon.test.ts` 含 `.icns` 头长度与 PNG 块结构契约测试
 - 主体按 **Apple 生产模板网格**留白：1024 画布里主体 824×824、四周各 100px、圆角约为主体宽的 22.5%。留白数字出自 Apple Design Resources 的 macOS App Icon 模板（HIG 正文只写 1024×1024，并让人去用那份模板）。**没有这圈留白，图标在 Dock / Finder / 启动台里会比系统应用大一圈** —— 系统按画布对齐所有图标，主体占比越高看起来越大
 - 未走 App Store 的分层 `.icon`（Icon Composer）流程，macOS 不会替我们施加圆角遮罩，所以圆角和留白都得自己烤进 `.icns`
 - dev 下由主进程 `applyAppIcon` 补设（macOS 走 `app.dock.setIcon`，其余 `BrowserWindow.setIcon`）；打包后不需要，各平台用自己那份资源
 
-- **AppImageHub 详情页展示图（AppStream `metainfo`）**：AppImageHub 详情页默认放它测试机自拍的截图；若 AppDir 内有 `usr/share/metainfo/*.metainfo.xml` 或 `*.appdata.xml`，它优先取其中 `<screenshots><screenshot type="default"><image>` 的 https 地址作为页面展示图（见官方 `code/worker.sh`）。我们经 `electron-builder.yml` 的 **`linux.extraFiles`**（落点 `appOutDir/usr/share/metainfo/`，随后被 `AppImageTarget` 整个拷进 AppDir 根）放入 `build/appimage/metainfo/scriptman.metainfo.xml`，图片指向仓库 `master` 上的英文 README 展示图 `docs/assets/easy-ops-screenshot-en.png`。
+- **AppImageHub 详情页展示图（AppStream `metainfo`）**：AppImageHub 详情页默认放它测试机自拍的截图；若 AppDir 内有 `usr/share/metainfo/*.metainfo.xml` 或 `*.appdata.xml`，它优先取其中 `<screenshots><screenshot type="default"><image>` 的 https 地址作为页面展示图（见官方 `code/worker.sh`）。我们经 `electron-builder.yml` 的 **`linux.extraFiles`**（落点 `appOutDir/usr/share/metainfo/`，随后被 `AppImageTarget` 整个拷进 AppDir 根）放入 `build/appimage/metainfo/scriptman.metainfo.xml`，图片指向仓库 `master` 上的英文 README 展示图 `docs/assets/scriptman-screenshot-en.png`。
   - **后缀刻意用 `.metainfo.xml` 不用 `.appdata.xml`**：官方只对 `*appdata.xml` 跑 `appstreamcli validate-tree`（`appdir-lint.sh` 中 `fatal`）和 `appstreamcli convert`，`.metainfo.xml` 只走 `xmlstarlet` 读截图与 `<project_license>`，不会引入新的 AppImageHub 校验失败面。
   - 想让 AppImageHub 更新展示图，须先让包含新 metainfo 的版本发布（AppDir 里才会有它），重测收录条目后生成的 `apps/EasyOps.md` 就会带上自定义截图；仅改仓库 PNG 本身则要求 `master` 已推送（raw URL 才指向新图）。契约测试见 `tests/main/appImageMetainfo.test.ts`。
 

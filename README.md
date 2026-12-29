@@ -6,7 +6,7 @@ English | [简体中文](./README.zh.md)
 
 ## What it looks like
 
-![Scriptman main interface](./docs/assets/easy-ops-screenshot-en.png)
+![Scriptman main interface](./docs/assets/scriptman-screenshot-en.png)
 
 ## What is Scriptman?
 

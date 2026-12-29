@@ -4,7 +4,7 @@ import * as path from 'node:path'
 
 const ROOT = path.resolve(__dirname, '../..')
 const METAINFO_REL = 'build/appimage/metainfo/scriptman.metainfo.xml'
-const SCREENSHOT_REL = 'docs/assets/easy-ops-screenshot-en.png'
+const SCREENSHOT_REL = 'docs/assets/scriptman-screenshot-en.png'
 const IMAGE_URL = `https://raw.githubusercontent.com/bynow2code/scriptman/master/${SCREENSHOT_REL}`
 
 describe('AppImageHub 展示截图与 AppStream metainfo 契约', () => {
@@ -47,8 +47,8 @@ describe('AppImageHub 展示截图与 AppStream metainfo 契约', () => {
     const readmeEn = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')
     const readmeZh = fs.readFileSync(path.join(ROOT, 'README.zh.md'), 'utf8')
     expect(readmeEn).toContain(`![Scriptman main interface](./${SCREENSHOT_REL})`)
-    expect(readmeZh).toContain('![Scriptman 主界面](./docs/assets/easy-ops-screenshot.png)')
-    expect(fs.existsSync(path.join(ROOT, 'docs/assets/easy-ops-screenshot.png'))).toBe(true)
+    expect(readmeZh).toContain('![Scriptman 主界面](./docs/assets/scriptman-screenshot.png)')
+    expect(fs.existsSync(path.join(ROOT, 'docs/assets/scriptman-screenshot.png'))).toBe(true)
 
     const png = fs.readFileSync(path.join(ROOT, SCREENSHOT_REL))
     expect(png.length).toBeGreaterThan(20_000)

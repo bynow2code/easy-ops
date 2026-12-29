@@ -6,7 +6,7 @@
 
 ## 看一眼界面
 
-![Scriptman 主界面](./docs/assets/easy-ops-screenshot.png)
+![Scriptman 主界面](./docs/assets/scriptman-screenshot.png)
 
 *截图展示的是英文界面；软件内置中文界面，默认会跟随你的系统语言。*
 
