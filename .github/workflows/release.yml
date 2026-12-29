@@ -296,4 +296,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false
+        # 本 job 未 checkout 代码,gh 默认靠 git remote 推断仓库会报 not a git repository,必须显式传 --repo
+        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
