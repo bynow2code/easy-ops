@@ -35,6 +35,9 @@ vi.mock('electron', () => {
   }
 })
 
+// persistence.ts 顶层的 electron-store 走 CJS require('electron'),会绕过 vi.mock('electron');本文件只用内存持久化
+vi.mock('electron-store', () => ({ default: class {} }))
+
 import * as electronMock from 'electron'
 import { registerConfigIpc } from '../../src/main/ipc/config'
 import { DEFAULT_SETTINGS } from '../../src/main/store/settings'

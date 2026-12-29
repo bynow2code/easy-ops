@@ -18,6 +18,8 @@ vi.mock('electron', () => ({
     getPath: () => '/tmp'
   }
 }))
+// persistence.ts 顶层的 electron-store 走 CJS require('electron'),会绕过 vi.mock('electron');本文件只用内存持久化
+vi.mock('electron-store', () => ({ default: class {} }))
 
 describe('locale 解析规则', () => {
   it('isChineseLocale 识别 zh 各变体,不把 C / POSIX / en_US / 空串判为中文', () => {
