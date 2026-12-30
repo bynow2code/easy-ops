@@ -55,9 +55,9 @@ Go to the **[Releases page](https://github.com/bynow2code/scriptman/releases/lat
 
 ### First time opening: macOS or Windows says the developer can't be verified
 
-Because the author doesn't pay for a commercial code-signing certificate, your system double-checks before letting you open the app. Allow it once and it won't bother you on normal launches or auto-updates:
+Scriptman is distributed directly from GitHub rather than through an app store, so macOS and Windows ask for one extra confirmation the first time you open it. Allow it once and it won't bother you on normal launches or auto-updates:
 
-- **macOS:** Open **System Settings → Privacy & Security**, scroll down to the Scriptman message, and click **"Open Anyway"**. (Since macOS 15, right-clicking → Open no longer works for unsigned apps — use System Settings.)
+- **macOS:** Open **System Settings → Privacy & Security**, scroll down to the Scriptman message, and click **"Open Anyway"**. (Since macOS 15, right-clicking → Open no longer gets past this prompt — use System Settings.)
 - **Windows:** In the blue SmartScreen window, click **"More info" → "Run anyway"**.
 
 <details>
