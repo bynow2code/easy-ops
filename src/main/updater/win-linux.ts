@@ -12,13 +12,71 @@ export type UpdateEvent =
   | { status: 'not-available' }
   | { status: 'downloading'; percent: number }
   | { status: 'downloaded'; version: string }
+  | { status: 'installing' }
+  | { status: 'idle' }
   | { status: 'error'; message: string }
 
 export interface UpdaterHandle {
   check: () => Promise<void>
   download: () => Promise<void>
-  /** 返回 true 表示安装流程已启动可退出;false 表示未安装成功 */
-  install: () => boolean
+  /** 返回 true 表示安装流程已启动可退出;false 表示未安装成功;Linux deb/rpm 异步返回 Promise */
+  install: () => boolean | Promise<boolean>
+}
+
+/**
+ * deb/rpm 的 pkexec 安装必须异步等待:electron-updater 的 DebUpdater 用 spawnSync 跑 pkexec dpkg,
+ * 放在 will-quit 里会同步冻结主进程事件循环(输完密码后界面/退出流程卡死)。
+ * 参数走 "$1" 位置参数传入(不经字符串拼接 shell,路径含空格/特殊字符也安全),一次 pkexec 只弹一次密码框。
+ */
+function installLinuxPackageAsync(emit: (event: UpdateEvent) => void, locale: ResolvedLocale): Promise<boolean> {
+  // 读 downloadedUpdateHelper.file 原始路径;LinuxUpdater.installerPath getter 做了 shell 反斜杠转义,不能直接传给 spawn
+  const installerPath = (electronUpdater.autoUpdater as unknown as { downloadedUpdateHelper?: { file?: string | null } })
+    .downloadedUpdateHelper?.file
+  if (!installerPath || !existsSync(installerPath)) {
+    emit({ status: 'error', message: mt('updater.downloadMissing', locale) })
+    return Promise.resolve(false)
+  }
+
+  const shellScript = installerPath.endsWith('.rpm')
+    ? 'dnf install -y "$1" || rpm -U "$1"'
+    : 'dpkg -i "$1" || apt-get install -f -y'
+
+  emit({ status: 'installing' })
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn>
+    try {
+      child = spawn('pkexec', ['sh', '-c', shellScript, 'sh', installerPath], { stdio: 'ignore' })
+    } catch (err) {
+      emit({ status: 'error', message: mt('updater.installFailed', locale, { detail: err instanceof Error ? err.message : String(err) }) })
+      resolve(false)
+      return
+    }
+
+    let settled = false
+    const fail = (detail: string): void => {
+      if (settled) return
+      settled = true
+      emit({ status: 'error', message: mt('updater.installFailed', locale, { detail }) })
+      resolve(false)
+    }
+
+    child.on('error', (err) => fail(err.message))
+    child.on('close', (code) => {
+      if (settled) return
+      if (code !== 0) {
+        fail(`pkexec exited with code ${code}`)
+        return
+      }
+      settled = true
+      // 装完先不拉起,等 will-quit 真正触发(退出未被草稿确认框取消)才放锁并启动新版本,
+      // 否则用户装完后点「取消退出」会留下新旧两个实例同时改同一份配置
+      app.once('will-quit', () => {
+        app.releaseSingleInstanceLock()
+        relaunch(app.getPath('exe'))
+      })
+      resolve(true)
+    })
+  })
 }
 
 /**
@@ -107,7 +165,11 @@ export function createWinLinuxUpdater(
         return true
       }
 
-      // Linux:不能让它自己 spawn(新进程继承本 unit 的 cgroup,应用退出时会被一起清掉)。
+      if (!process.env.APPIMAGE) {
+        return installLinuxPackageAsync(emit, getLocale?.() ?? 'zh')
+      }
+
+      // AppImage:不能让它自己 spawn(新进程继承本 unit 的 cgroup,应用退出时会被一起清掉)。
       // 这里只调公开的 install(false, false) 同步换文件并拿布尔结果,不触发它的 app.quit(),
       // 拉起新版本统一交给我们(见 linuxRelaunch.ts);调用方须确保已进入真正退出流程(will-quit)。
       let renamedTo: string | null = null

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { App, Button, Progress, Space, Typography } from 'antd'
+import { App, Button, Progress, Space, Spin, Typography } from 'antd'
 import { toUserMessage } from '../utils/toUserMessage'
 import { tNow, useT } from '../i18n'
 
@@ -10,9 +10,10 @@ type UpdateState =
   | { kind: 'latest' }
   | { kind: 'downloading'; percent: number }
   | { kind: 'downloaded'; version: string }
+  | { kind: 'installing' }
   | { kind: 'error'; message: string }
 
-function toUpdateState(raw: unknown): UpdateState | null {
+export function toUpdateState(raw: unknown): UpdateState | null {
   const event = raw as { status: string; version?: string; percent?: number; message?: string }
   switch (event.status) {
     case 'checking':
@@ -25,6 +26,10 @@ function toUpdateState(raw: unknown): UpdateState | null {
       return { kind: 'downloading', percent: event.percent ?? 0 }
     case 'downloaded':
       return { kind: 'downloaded', version: event.version ?? '' }
+    case 'installing':
+      return { kind: 'installing' }
+    case 'idle':
+      return { kind: 'idle' }
     case 'error':
       return { kind: 'error', message: event.message ?? tNow('update.unknownError') }
     default:
@@ -78,9 +83,11 @@ export function UpdatePanel(): JSX.Element {
   }
 
   const handleInstall = async (): Promise<void> => {
+    setState({ kind: 'installing' })
     try {
       await window.api.update.install()
     } catch (err) {
+      setState({ kind: 'error', message: toUserMessage(err) })
       message.error(toUserMessage(err))
     }
   }
@@ -88,7 +95,7 @@ export function UpdatePanel(): JSX.Element {
   return (
     <Space direction="vertical" size="small" style={{ width: '100%' }}>
       <Space>
-        <Button size="small" onClick={() => void handleCheck()} loading={state.kind === 'checking'}>
+        <Button size="small" onClick={() => void handleCheck()} loading={state.kind === 'checking'} disabled={state.kind === 'installing'}>
           {t('update.check')}
         </Button>
 
@@ -104,6 +111,13 @@ export function UpdatePanel(): JSX.Element {
           </Button>
         ) : null}
       </Space>
+
+      {state.kind === 'installing' ? (
+        <Space>
+          <Spin size="small" />
+          <Typography.Text>{t('update.installing')}</Typography.Text>
+        </Space>
+      ) : null}
 
       {state.kind === 'latest' ? <Typography.Text type="secondary">{t('update.latest')}</Typography.Text> : null}
 

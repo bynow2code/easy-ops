@@ -105,12 +105,36 @@ export function registerUpdaterIpc(
 
   ipcMain.handle('update:install', () => {
     if (installState === 'running' || installState === 'done') return
+    // Linux deb/rpm 走异步 pkexec:保持窗口显示「安装中」直到子进程退出,装完再正常 app.quit() 拉起新实例,
+    // 不走 will-quit 挂起退出(旧路径配 spawnSync 会把主线程卡死)。AppImage / Windows / mac 沿用 will-quit 流程。
+    if (process.platform === 'linux' && !process.env.APPIMAGE) {
+      installState = 'running'
+      void Promise.resolve()
+        .then(() => updater.install())
+        .then((started) => {
+          if (started === false) {
+            installState = 'idle'
+            return
+          }
+          installState = 'done'
+          app.quit()
+        })
+        .catch((err: unknown) => {
+          installState = 'idle'
+          emit({ status: 'error', message: err instanceof Error ? err.message : String(err) })
+        })
+      return
+    }
     installState = 'requested'
     app.quit()
   })
 
   ipcMain.handle('update:cancelInstall', () => {
-    if (installState === 'requested') installState = 'idle'
+    // running 表示安装子进程仍在跑,不能假称取消;requested/done 是尚未执行或装完待退出,可复位
+    if (installState !== 'requested' && installState !== 'done') return
+    installState = 'idle'
+    // 通知界面退出「安装中」状态;否则取消退出后设置页会一直转圈、禁用按钮像假死
+    emit({ status: 'idle' })
   })
 
   ipcMain.handle('update:lastEvent', (): UpdateEvent | null => lastEvent)

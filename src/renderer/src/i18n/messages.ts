@@ -131,6 +131,7 @@ export const zh = {
   'update.check': '检查更新',
   'update.download': '下载 v{version}',
   'update.restartInstall': '重启并安装 v{version}',
+  'update.installing': '正在安装更新,请稍候…',
   'update.latest': '当前已是最新版本',
   'update.unknownError': '未知错误',
 
@@ -310,6 +311,7 @@ export const en: Record<MessageKey, string> = {
   'update.check': 'Check for updates',
   'update.download': 'Download v{version}',
   'update.restartInstall': 'Restart and install v{version}',
+  'update.installing': 'Installing update, please wait…',
   'update.latest': 'You are on the latest version',
   'update.unknownError': 'Unknown error',
 

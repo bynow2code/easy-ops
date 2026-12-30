@@ -21,7 +21,19 @@ const emit = (name: string, ...args: unknown[]): void => {
 }
 
 const execFileSync = vi.fn()
-const spawn = vi.fn(() => ({ on: () => undefined, unref: () => undefined }))
+const spawnChildren: Array<{ handlers: Map<string, (...args: any[]) => void> }> = []
+const spawn = vi.fn(() => {
+  const handlers = new Map<string, (...args: any[]) => void>()
+  const child = {
+    on(event: string, fn: (...args: any[]) => void) {
+      handlers.set(event, fn)
+      return child
+    },
+    unref: () => undefined
+  }
+  spawnChildren.push({ handlers })
+  return child
+})
 
 vi.mock('node:child_process', () => ({
   execFileSync: (...args: any[]) => (execFileSync as (...a: any[]) => unknown)(...args),
@@ -33,14 +45,27 @@ vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
   return {
     ...actual,
-    existsSync: (p: string) => (p === '/usr/bin/systemd-run' ? true : actual.existsSync(p))
+    existsSync: (p: string) =>
+      p === '/usr/bin/systemd-run' || p === '/tmp/test-update.deb' ? true : actual.existsSync(p)
   }
 })
+
+const appOnceListeners: Array<{ event: string; fn: () => void }> = []
+const emitAppWillQuit = (): void => {
+  const toRun = appOnceListeners.filter((l) => l.event === 'will-quit')
+  for (let i = appOnceListeners.length - 1; i >= 0; i--) {
+    if (appOnceListeners[i].event === 'will-quit') appOnceListeners.splice(i, 1)
+  }
+  for (const l of toRun) l.fn()
+}
 
 vi.mock('electron', () => ({
   app: {
     isPackaged: true,
     getPath: () => '/opt/EasyOps/easyops',
+    once: (event: string, fn: () => void) => {
+      appOnceListeners.push({ event, fn })
+    },
     releaseSingleInstanceLock: (...args: any[]) =>
       (releaseSingleInstanceLock as (...a: any[]) => unknown)(...args)
   }
@@ -85,6 +110,9 @@ beforeEach(() => {
   releaseSingleInstanceLock.mockClear()
   spawn.mockClear()
   execFileSync.mockClear()
+  spawnChildren.length = 0
+  appOnceListeners.length = 0
+  ;(autoUpdater as unknown as { downloadedUpdateHelper: unknown }).downloadedUpdateHelper = null
   installMock.mockReset()
   installMock.mockImplementation(() => {
     calls.push('install')
@@ -159,15 +187,70 @@ describe('Linux 更新安装与重启', () => {
     expect(args[args.length - 1]).toBe('/home/arthur/Desktop/EasyOps.AppImage')
   })
 
-  it('deb/rpm 安装(无 APPIMAGE 环境变量):用当前二进制路径拉起,不再装完即退出', () => {
+  it('deb 安装走异步 pkexec:子进程退出前不拉起不退出,成功后再拉起新版本路径', async () => {
     delete process.env.APPIMAGE
-    installMock.mockImplementationOnce(() => true)
+    ;(autoUpdater as unknown as { downloadedUpdateHelper: unknown }).downloadedUpdateHelper = { file: '/tmp/test-update.deb' }
+    const events: Array<{ status: string; message?: string }> = []
 
-    createWinLinuxUpdater(() => undefined).install()
+    const pending = createWinLinuxUpdater((e) => events.push(e)).install()
+    expect(events).toContainEqual({ status: 'installing' })
+    expect(installMock).not.toHaveBeenCalled() // 不能走 electron-updater 的 spawnSync install
+    expect(execFileSync).not.toHaveBeenCalled()
 
+    const [cmd, args] = spawn.mock.calls[0] as unknown as [string, string[]]
+    expect(cmd).toBe('pkexec')
+    expect(args[2]).toContain('dpkg -i "$1"')
+    expect(args.at(-1)).toBe('/tmp/test-update.deb')
+
+    spawnChildren[0].handlers.get('close')!(0)
+    await expect(pending).resolves.toBe(true)
+    // close(0) 只返回可退出,尚未触发 will-quit 前不放锁也不拉起(用户可能随后取消草稿退出)
+    expect(execFileSync).not.toHaveBeenCalled()
+    expect(releaseSingleInstanceLock).not.toHaveBeenCalled()
+
+    emitAppWillQuit()
     expect(execFileSync).toHaveBeenCalledTimes(1)
-    const [, args] = execFileSync.mock.calls[0] as unknown as [string, string[]]
-    expect(args[args.length - 1]).toBe('/opt/EasyOps/easyops')
+    const [, relaunchArgs] = execFileSync.mock.calls[0] as unknown as [string, string[]]
+    expect(relaunchArgs.at(-1)).toBe('/opt/EasyOps/easyops')
+    expect(releaseSingleInstanceLock).toHaveBeenCalled()
+  })
+
+  it('deb 安装失败或取消密码框(非 0 退出码)时不拉起新版本,发出 error 并返回 false', async () => {
+    delete process.env.APPIMAGE
+    for (const code of [1, 126]) {
+      spawn.mockClear()
+      execFileSync.mockClear()
+      spawnChildren.length = 0
+      const events: Array<{ status: string; message?: string }> = []
+      ;(autoUpdater as unknown as { downloadedUpdateHelper: unknown }).downloadedUpdateHelper = { file: '/tmp/test-update.deb' }
+      const pending = createWinLinuxUpdater((e) => events.push(e)).install()
+      spawnChildren[0].handlers.get('close')!(code)
+      await expect(pending).resolves.toBe(false)
+      expect(events.some((e) => e.status === 'error')).toBe(true)
+      expect(execFileSync).not.toHaveBeenCalled()
+      expect(releaseSingleInstanceLock).not.toHaveBeenCalled()
+    }
+  })
+
+  it('pkexec 启动 error 事件后 resolve(false),重复 close 不重复发错误也不重复拉起', async () => {
+    delete process.env.APPIMAGE
+    ;(autoUpdater as unknown as { downloadedUpdateHelper: unknown }).downloadedUpdateHelper = { file: '/tmp/test-update.deb' }
+    const events: Array<{ status: string; message?: string }> = []
+    const pending = createWinLinuxUpdater((e) => events.push(e)).install()
+    spawnChildren[0].handlers.get('error')!(new Error('pkexec not found'))
+    spawnChildren[0].handlers.get('close')!(1)
+    await expect(pending).resolves.toBe(false)
+    expect(events.filter((e) => e.status === 'error')).toHaveLength(1)
+    expect(execFileSync).not.toHaveBeenCalled()
+  })
+
+  it('已下载安装包文件不存在时直接返回 false 并发错误,不启动 pkexec', async () => {
+    delete process.env.APPIMAGE
+    ;(autoUpdater as unknown as { downloadedUpdateHelper: unknown }).downloadedUpdateHelper = { file: '/nonexistent/pkg.deb' }
+    const events: Array<{ status: string; message?: string }> = []
+    await expect(createWinLinuxUpdater((e) => events.push(e)).install()).resolves.toBe(false)
+    expect(spawn).not.toHaveBeenCalled()
+    expect(events[0].status).toBe('error')
   })
 
   it('安装失败(install 返回 false)时什么都不拉起,install() 返回 false 且发出 error 事件(不留下旧的 downloaded 误导用户)', () => {

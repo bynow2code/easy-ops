@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateEvent } from '../../src/main/updater'
 
 // 主进程模块依赖 electron 与真实网络,这里用可控桩替代。mock 工厂不引用顶层 import 标识符(避免提升 TDZ)。
@@ -110,6 +110,7 @@ function emit(event: UpdateEvent): void {
 }
 
 beforeEach(() => {
+  process.env.APPIMAGE = '/tmp/test.AppImage'
   mock.__handlers.clear()
   mock.__dialogCalls.length = 0
   mock.__appState.quitCalls = 0
@@ -122,6 +123,10 @@ beforeEach(() => {
   ensureWindowCalls = 0
   registerUpdaterIpc(() => null, undefined, () => { ensureWindowCalls += 1 })
   lastEvent = mock.__handlers.get('update:lastEvent') as () => UpdateEvent | null
+})
+
+afterEach(() => {
+  delete process.env.APPIMAGE
 })
 
 describe('isReplayableUpdateEvent', () => {
@@ -269,6 +274,108 @@ describe('update:install 延后到窗口真正关闭后执行', () => {
       })
     } finally {
       Object.defineProperty(process, 'platform', { value: original, configurable: true })
+    }
+  })
+})
+
+describe('Linux deb/rpm 更新:窗口保持打开走异步安装,完成后退出', () => {
+  const originalPlatform = process.platform
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    delete process.env.APPIMAGE
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+  })
+
+  it('点击安装不立即退出也不走 will-quit 挂起;安装返回 true 后才 app.quit 正常退出', async () => {
+    let finish!: (ok: boolean) => void
+    updaterState.installImpl = () => new Promise<boolean>((resolve) => { finish = resolve })
+
+    await mock.__handlers.get('update:install')!(null)
+    expect(mock.__appState.quitCalls).toBe(0)
+    expect(updaterState.installCalls).toBe(1)
+
+    // 安装进行中若窗口被关触发 will-quit,状态是 running 不拦截也不二次触发安装
+    const duringInstall = mock.__appState.emitApp('will-quit')
+    expect(duringInstall.defaultPrevented).toBe(false)
+    expect(updaterState.installCalls).toBe(1)
+
+    finish(true)
+    await vi.waitFor(() => expect(mock.__appState.quitCalls).toBe(1))
+    const afterDone = mock.__appState.emitApp('will-quit')
+    expect(afterDone.defaultPrevented).toBe(false)
+    expect(updaterState.installCalls).toBe(1)
+  })
+
+  it('安装失败返回 false 时不退出应用、状态复位可再次重试', async () => {
+    updaterState.installImpl = async () => false
+    await mock.__handlers.get('update:install')!(null)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(mock.__appState.quitCalls).toBe(0)
+
+    updaterState.installImpl = async () => true
+    await mock.__handlers.get('update:install')!(null)
+    await vi.waitFor(() => expect(mock.__appState.quitCalls).toBe(1))
+  })
+})
+
+describe('取消退出通知界面复位安装中状态', () => {
+  it('requested 状态下 cancelInstall 复位状态并推送 idle 事件;重复取消不重复推送', async () => {
+    const sent: UpdateEvent[] = []
+    process.env.APPIMAGE = '/tmp/test.AppImage'
+    mock.__appState.listeners.clear()
+    mock.__handlers.clear()
+    registerUpdaterIpc(
+      () => ({ webContents: { send: (_c: string, e: UpdateEvent) => sent.push(e) } }) as never,
+      undefined,
+      () => undefined
+    )
+    await mock.__handlers.get('update:install')!(null)
+    await mock.__handlers.get('update:cancelInstall')!(null)
+    expect(sent).toContainEqual({ status: 'idle' })
+
+    const countAfterCancel = sent.length
+    await mock.__handlers.get('update:cancelInstall')!(null)
+    expect(sent.length).toBe(countAfterCancel)
+
+    const ev = mock.__appState.emitApp('will-quit')
+    expect(ev.defaultPrevented).toBe(false)
+    expect(updaterState.installCalls).toBe(0)
+  })
+})
+
+describe('安装进行中(running)cancelInstall 防线', () => {
+  it('deb 安装 running 中调用 cancelInstall 不复位状态、不发 idle、不重复起安装', async () => {
+    const originalPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    delete process.env.APPIMAGE
+    const sent: UpdateEvent[] = []
+    mock.__appState.listeners.clear()
+    mock.__handlers.clear()
+    try {
+      registerUpdaterIpc(
+        () => ({ webContents: { send: (_c: string, e: UpdateEvent) => sent.push(e) } }) as never,
+        undefined,
+        () => undefined
+      )
+      let finish!: (ok: boolean) => void
+      updaterState.installImpl = () => new Promise<boolean>((resolve) => { finish = resolve })
+
+      await mock.__handlers.get('update:install')!(null)
+      expect(updaterState.installCalls).toBe(1)
+
+      await mock.__handlers.get('update:cancelInstall')!(null)
+      expect(sent.some((e) => e.status === 'idle')).toBe(false)
+
+      // installState 仍为 running:再次点击安装会被忽略
+      await mock.__handlers.get('update:install')!(null)
+      expect(updaterState.installCalls).toBe(1)
+
+      finish(true)
+      await vi.waitFor(() => expect(mock.__appState.quitCalls).toBe(1))
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
     }
   })
 })
