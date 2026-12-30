@@ -93,12 +93,6 @@ linux:
   # deb 包必须有 maintainer,而 package.json 的 author 没有邮箱。
   # 用 GitHub noreply 身份而非个人邮箱:此字段会写进 deb/rpm 控制信息并随公开 Release 分发
   maintainer: Scriptman <bynow2code@users.noreply.github.com>
-  # deb/rpm 默认只装菜单项到 /usr/share/applications,桌面不出现图标。这两个钩子会为
-  # 现有用户复制 .desktop 到桌面(XDG 桌面目录)并在真正卸载时清理,升级时不删图标。
-  # 注意 FpmTarget 是整体替换默认模板而非追加:模板内已保留 chrome-sandbox/AppArmor/软链逻辑,
-  # 且只能写 ${executable}/${sanitizedProductName} 宏,shell 变量不能写纯字母的 ${VAR}。
-  afterInstall: build/linux/after-install.tpl
-  afterRemove: build/linux/after-remove.tpl
   target:
     - target: AppImage
       arch: [x64]
@@ -106,4 +100,23 @@ linux:
       arch: [x64]
     - target: rpm
       arch: [x64]
+    - target: flatpak
+      arch: [x64]
   artifactName: ${productName}-${version}-${arch}.${ext}
+
+# deb/rpm 桌面图标钩子:挂在顶层 deb:/rpm: 下(afterInstall/afterRemove 属于 DebOptions/RpmOptions,
+# 不在 LinuxOptions 里——挂到 linux: 下会让 schema additionalProperties 校验在三平台构建前全部失败)。
+# 注意 FpmTarget 是整体替换默认模板而非追加:模板内已保留 chrome-sandbox/AppArmor/软链逻辑,
+# 且只能写 ${executable}/${sanitizedProductName} 宏,shell 变量不能写纯字母的 ${VAR}。
+deb:
+  afterInstall: build/linux/after-install.tpl
+  afterRemove: build/linux/after-remove.tpl
+rpm:
+  afterInstall: build/linux/after-install.tpl
+  afterRemove: build/linux/after-remove.tpl
+
+# Flatpak 单文件包:继承 linux.artifactName 输出 Scriptman-<version>-x64.flatpak,--publish always 自动上传 Release。
+flatpak:
+  # electron-builder 默认 BaseApp/Platform 20.08 早已 EOL,改用仍在支持期的 25.08(与 Platform/Sdk 分支同名)。
+  runtimeVersion: 25.08
+  baseVersion: 25.08

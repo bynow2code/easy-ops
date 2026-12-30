@@ -148,9 +148,12 @@ jobs:
         # 绝不能加 --ignore-scripts:那样产物在本机正常、用户机器上启动即崩。
         run: npm ci
 
+      # flatpak-bundler 走 flatpak install --user 拉运行时/BaseApp,必须存在 --user 级的 flathub remote
       - name: 安装 Linux 打包依赖
         if: matrix.os == 'ubuntu-22.04'
-        run: sudo apt-get update && sudo apt-get install -y rpm
+        run: |
+          sudo apt-get update && sudo apt-get install -y rpm flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
       - name: 构建并发布
         env:

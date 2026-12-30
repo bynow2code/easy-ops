@@ -30,10 +30,10 @@ function extractBlock(rendered: string, marker: string): string {
 }
 
 describe('deb/rpm 桌面图标安装钩子', () => {
-  it('electron-builder.yml 指向存在的 afterInstall/afterRemove 模板', () => {
+  it('electron-builder.yml 在顶层 deb:/rpm: 下指向存在的模板(不能挂在 linux: 下)', () => {
     const yml = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf8')
-    expect(yml).toContain(`afterInstall: ${INSTALL_TPL}`)
-    expect(yml).toContain(`afterRemove: ${REMOVE_TPL}`)
+    expect(yml).toContain(`deb:\n  afterInstall: ${INSTALL_TPL}\n  afterRemove: ${REMOVE_TPL}`)
+    expect(yml).toContain(`rpm:\n  afterInstall: ${INSTALL_TPL}\n  afterRemove: ${REMOVE_TPL}`)
     expect(fs.existsSync(path.join(ROOT, INSTALL_TPL))).toBe(true)
     expect(fs.existsSync(path.join(ROOT, REMOVE_TPL))).toBe(true)
   })

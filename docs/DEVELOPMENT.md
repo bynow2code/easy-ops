@@ -129,7 +129,7 @@ node scripts/build-icons.mjs
 ```bash
 npm run build:mac    # dmg + zip（Intel + Apple Silicon）
 npm run build:win    # nsis + zip
-npm run build:linux  # AppImage + deb + rpm
+npm run build:linux  # AppImage + deb + rpm + flatpak(flatpak 目标需本机已安装 flatpak 与 flatpak-builder)
 ```
 
 打包配置见 `electron-builder.yml`：`appId: com.scriptman.app`（Windows 原地升级靠钉住旧值的 `nsis.guid` 兼容），对外 `productName: Scriptman`，产物名 `Scriptman-<version>-<arch>.<ext>`（Windows 为 `Scriptman-Setup-<version>-<arch>.<ext>`），**已把 `node-pty` 加入 `asarUnpack`**（原生模块必须在 asar 外，且经 `electron-builder install-app-deps` 重建）。

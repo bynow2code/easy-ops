@@ -37,6 +37,7 @@ const zh = {
 
   'updater.prevInstallFailed': '上次自动更新未完成:{detail},请重新检查更新,仍失败时请手动下载安装',
   'updater.devMode': '开发模式不支持检查更新',
+  'updater.flatpakManual': 'Flatpak 版本不支持应用内自动更新,请下载新版 .flatpak 后执行 flatpak install --or-update 安装更新',
   'updater.checkFirst': '请先检查更新',
   'updater.downloading': '正在下载更新,请稍候',
   'updater.noArchAsset': '未找到适用于当前架构的更新包',
@@ -107,6 +108,7 @@ const en: Record<MainMessageKey, string> = {
 
   'updater.prevInstallFailed': 'Last automatic update did not finish: {detail}. Check for updates again; if it still fails, download and install manually.',
   'updater.devMode': 'Update check is not supported in development mode',
+  'updater.flatpakManual': 'Flatpak builds cannot update in-app. Download the new .flatpak and run flatpak install --or-update.',
   'updater.checkFirst': 'Please check for updates first',
   'updater.downloading': 'Downloading update, please wait',
   'updater.noArchAsset': 'No update package found for the current architecture',

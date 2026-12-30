@@ -50,6 +50,7 @@ Go to the **[Releases page](https://github.com/bynow2code/scriptman/releases/lat
 | Linux (Ubuntu, Debian, Deepin…) | `Scriptman-<version>-x64.deb` | Standard package for Debian-based systems |
 | Linux (Fedora, RHEL…) | `Scriptman-<version>-x64.rpm` | Standard package for RPM-based systems |
 | Linux (no install, run anywhere) | `Scriptman-<version>-x64.AppImage` | Right-click → Properties → allow running as a program, then open |
+| Linux (Flatpak) | `Scriptman-<version>-x64.flatpak` | Install with `flatpak install ./<file>`; upgrade with `flatpak install --or-update ./<file>` (no in-app updater) |
 
 > `.zip` files and `.yml` files on the release page are used by the app's built-in updater — you don't need them for a fresh install.
 

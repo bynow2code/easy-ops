@@ -9,6 +9,7 @@ const installMock = vi.fn()
 const quitAndInstallMock = vi.fn(() => {
   calls.push('quitAndInstall')
 })
+const checkForUpdatesMock = vi.fn(async () => undefined)
 const releaseSingleInstanceLock = vi.fn(() => {
   calls.push('releaseSingleInstanceLock')
 })
@@ -56,7 +57,7 @@ vi.mock('electron-updater', () => {
     off: (name: string, fn: Handler) => {
       handlers.set(name, (handlers.get(name) ?? []).filter((h) => h !== fn))
     },
-    checkForUpdates: async () => undefined,
+    checkForUpdates: () => checkForUpdatesMock(),
     downloadUpdate: async () => undefined,
     install: (...args: any[]) => installMock(...args),
     quitAndInstall: () => quitAndInstallMock()
@@ -80,6 +81,7 @@ beforeEach(() => {
   calls.length = 0
   handlers.clear()
   quitAndInstallMock.mockClear()
+  checkForUpdatesMock.mockClear()
   releaseSingleInstanceLock.mockClear()
   spawn.mockClear()
   execFileSync.mockClear()
@@ -97,6 +99,17 @@ afterEach(() => {
   else process.env.APPIMAGE = ORIGINAL_APPIMAGE
   if (ORIGINAL_DBUS === undefined) delete process.env.DBUS_SESSION_BUS_ADDRESS
   else process.env.DBUS_SESSION_BUS_ADDRESS = ORIGINAL_DBUS
+  delete process.env.FLATPAK_ID
+})
+
+it('Flatpak 内禁用 electron-updater:check 提示 flatpak install --or-update,不请求更新清单', async () => {
+  process.env.FLATPAK_ID = 'com.scriptman.app'
+  const events: Array<{ status: string; message?: string }> = []
+  await createWinLinuxUpdater((e) => events.push(e), () => 'zh').check()
+  expect(checkForUpdatesMock).not.toHaveBeenCalled()
+  expect(events).toHaveLength(1)
+  expect(events[0].status).toBe('error')
+  expect(events[0].message).toContain('flatpak install --or-update')
 })
 
 describe('Linux 更新安装与重启', () => {

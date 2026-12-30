@@ -82,6 +82,11 @@ export function createWinLinuxUpdater(
         emit({ status: 'error', message: t('updater.devMode') })
         return
       }
+      // Flatpak 内没有 package-type,electron-updater 会误选 AppImageUpdater 去改只读挂载;由 flatpak 自身更新
+      if (process.env.FLATPAK_ID) {
+        emit({ status: 'error', message: t('updater.flatpakManual') })
+        return
+      }
       try {
         await autoUpdater.checkForUpdates()
       } catch {

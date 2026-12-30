@@ -52,6 +52,7 @@
 | Linux（Ubuntu / Debian / Deepin 等） | `Scriptman-<版本号>-x64.deb` | 日常双击或用软件中心安装 |
 | Linux（Fedora / RHEL 等） | `Scriptman-<版本号>-x64.rpm` | 对应 rpm 系发行版 |
 | Linux（想免安装、即下即用） | `Scriptman-<版本号>-x64.AppImage` | 下载后在文件属性里勾选「允许执行」即可运行 |
+| Linux（Flatpak） | `Scriptman-<版本号>-x64.flatpak` | 执行 `flatpak install ./文件名` 安装；升级下载新版后执行 `flatpak install --or-update ./文件名`（不支持应用内自动更新） |
 
 > 下载页里的 `.zip` 压缩包和 `.yml` 文件是给软件「自动更新」用的，普通安装不用下载它们。
 
