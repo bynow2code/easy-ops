@@ -93,6 +93,12 @@ linux:
   # deb 包必须有 maintainer,而 package.json 的 author 没有邮箱。
   # 用 GitHub noreply 身份而非个人邮箱:此字段会写进 deb/rpm 控制信息并随公开 Release 分发
   maintainer: Scriptman <bynow2code@users.noreply.github.com>
+  # deb/rpm 默认只装菜单项到 /usr/share/applications,桌面不出现图标。这两个钩子会为
+  # 现有用户复制 .desktop 到桌面(XDG 桌面目录)并在真正卸载时清理,升级时不删图标。
+  # 注意 FpmTarget 是整体替换默认模板而非追加:模板内已保留 chrome-sandbox/AppArmor/软链逻辑,
+  # 且只能写 ${executable}/${sanitizedProductName} 宏,shell 变量不能写纯字母的 ${VAR}。
+  afterInstall: build/linux/after-install.tpl
+  afterRemove: build/linux/after-remove.tpl
   target:
     - target: AppImage
       arch: [x64]
