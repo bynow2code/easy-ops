@@ -267,9 +267,8 @@ describe('折叠状态持久化', () => {
   })
 })
 
-describe('脚本行更多操作菜单', () => {
-  // 复制/删除已收编进「更多操作」菜单,平铺按钮不复存在,走菜单路径验证同一行为
-  it('菜单里点复制会请求生成副本,并选中新副本', async () => {
+describe('脚本行复制按钮', () => {
+  it('行内复制按钮紧跟在编辑按钮后面,点击生成副本并选中新副本', async () => {
     const api = setupApi()
     render(
       <ThemeProvider mode="light" onModeChange={() => undefined}>
@@ -278,14 +277,19 @@ describe('脚本行更多操作菜单', () => {
     )
     await screen.findByText('构建')
 
-    fireEvent.click(screen.getByLabelText('更多操作'))
-    fireEvent.click(await screen.findByText('复制'))
+    const row = screen.getByText('构建').closest('.app-row') as HTMLElement
+    const buttons = [...row.querySelectorAll('.app-row-actions button')]
+    const copyBtn = screen.getByLabelText('复制')
+    const editBtn = buttons.find((b) => b.querySelector('.anticon-edit')) as HTMLElement
+    expect(buttons[buttons.indexOf(editBtn) + 1]).toBe(copyBtn)
+
+    fireEvent.click(copyBtn)
 
     await waitFor(() => expect(api.scripts.duplicate).toHaveBeenCalledWith('s1'))
     await waitFor(() => expect(useAppStore.getState().selectedScriptId).toBe('s1-copy'))
   })
 
-  it('菜单里点复制不会打开编辑表单,也不会触发删除', async () => {
+  it('行内点复制不会打开编辑表单,也不会触发删除', async () => {
     const api = setupApi()
     render(
       <ThemeProvider mode="light" onModeChange={() => undefined}>
@@ -294,8 +298,7 @@ describe('脚本行更多操作菜单', () => {
     )
     await screen.findByText('构建')
 
-    fireEvent.click(screen.getByLabelText('更多操作'))
-    fireEvent.click(await screen.findByText('复制'))
+    fireEvent.click(screen.getByLabelText('复制'))
 
     await waitFor(() => expect(api.scripts.duplicate).toHaveBeenCalled())
     expect(useAppStore.getState().form).toEqual({ type: 'none' })
@@ -431,8 +434,8 @@ describe('悬停菜单', () => {
     return api
   }
 
-  it('脚本行菜单里有复制与删除,点复制走 duplicate', async () => {
-    const api = setupApi()
+  it('脚本行 ⋯ 菜单只留删除(不再含复制)', async () => {
+    setupApi()
     render(
       <ThemeProvider mode="light" onModeChange={() => undefined}>
         <Sidebar />
@@ -440,12 +443,11 @@ describe('悬停菜单', () => {
     )
     await screen.findByText('构建')
 
-    // 菜单触发点是 ⋯ 按钮(aria-label),复制/删除不再平铺在行上
-    expect(screen.queryByLabelText('copy')).toBeNull()
     fireEvent.click(screen.getByLabelText('更多操作'))
-    fireEvent.click(await screen.findByText('复制'))
-
-    await waitFor(() => expect(api.scripts.duplicate).toHaveBeenCalledWith('s1'))
+    await screen.findByText('删除')
+    const items = [...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden) .ant-dropdown-menu-item')]
+      .map((el) => el.textContent)
+    expect(items).toEqual(['删除'])
   })
 
   it('目录行菜单:新增子目录打开带 parentId 的表单', async () => {
@@ -675,7 +677,7 @@ describe('悬停菜单', () => {
     expect(scriptBtn.querySelector('.anticon-plus')).toBeTruthy()
   })
 
-  it('脚本行 ⋯ 菜单是纯文字:复制/删除都不渲染图标,但删除项保留红色警示', async () => {
+  it('脚本行 ⋯ 菜单是纯文字:「删除」不渲染图标并保留红色警示', async () => {
     setupApi()
     render(
       <ThemeProvider mode="light" onModeChange={() => undefined}>
@@ -685,17 +687,9 @@ describe('悬停菜单', () => {
     await screen.findByText('构建')
 
     fireEvent.click(screen.getByLabelText('更多操作'))
-    await screen.findByText('复制')
-    // 与目录行菜单同一口径:全去而非只去一项,否则文字左右跳动(antd 按项计算左对齐)
-    for (const label of ['复制', '删除']) {
-      const item = screen.getByText(label).closest('.ant-dropdown-menu-item') as HTMLElement
-      expect(item.querySelector('.anticon')).toBeNull()
-    }
-    // 对照组:去掉图标后,红色是「删除」唯一的危险提示,不能被一并优化掉
-    const del = screen.getByText('删除').closest('.ant-dropdown-menu-item') as HTMLElement
+    const del = (await screen.findByText('删除')).closest('.ant-dropdown-menu-item') as HTMLElement
+    expect(del.querySelector('.anticon')).toBeNull()
     expect(del.className).toContain('danger')
-    const copy = screen.getByText('复制').closest('.ant-dropdown-menu-item') as HTMLElement
-    expect(copy.className).not.toContain('danger')
   })
 
   it('批量删除菜单项同样不带图标(与单条菜单共用槽位,留图标会左右跳动)', async () => {

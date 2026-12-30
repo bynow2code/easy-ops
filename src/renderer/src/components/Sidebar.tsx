@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent a
 import { App, Button, Dropdown, Input, Space, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import {
+  CopyOutlined,
   EditOutlined,
   FolderOutlined,
   MoreOutlined,
@@ -75,7 +76,7 @@ const caretCenter = (depth: number): number => ROW_PAD + depth * TREE_INDENT + C
 
 
 /**
- * 脚本行 ⋯ 菜单的固定项;复制/删除收敛进菜单后,行上只留高频的执行/编辑。
+ * 脚本行右键菜单的固定项;行内 ⋯ 菜单只保留删除,高频的复制平铺为「编辑」后的行内按钮。
  *
  * 刻意不带 icon(2026-09-24 用户定稿,与目录行菜单同一口径):菜单项文字本就自解释,
  * 而 antd 菜单按项计算左对齐 —— 只去掉一项的图标会让那一项文字左移、与其余各项错开,
@@ -167,8 +168,12 @@ export function Sidebar(): JSX.Element {
     { type: 'divider' },
     { key: 'delete', label: t('group.deleteMenu'), danger: true }
   ]
+  // scriptMenuItems 用于右键菜单(保留 复制/删除);行内 ⋯ 菜单只放删除,复制已平铺到「编辑」按钮后
   const scriptMenuItems: MenuProps['items'] = [
     { key: 'copy', label: t('script.copyMenu') },
+    { key: 'delete', label: t('common.delete'), danger: true }
+  ]
+  const scriptMoreMenuItems: MenuProps['items'] = [
     { key: 'delete', label: t('common.delete'), danger: true }
   ]
 
@@ -819,6 +824,18 @@ export function Sidebar(): JSX.Element {
                 }}
               />
             </Tooltip>
+            <Tooltip title={t('script.copyMenu')}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={t('script.copyMenu')}
+                icon={<CopyOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void handleDuplicateScript(script)
+                }}
+              />
+            </Tooltip>
             <Dropdown
               trigger={['click']}
               open={openMenuKey === `more:script:${script.id}`}
@@ -830,12 +847,11 @@ export function Sidebar(): JSX.Element {
                 setOpenMenuKey((prev) => (open ? myKey : prev === myKey ? null : prev))
               }}
               menu={{
-                items: scriptMenuItems,
+                items: scriptMoreMenuItems,
                 // 菜单浮层挂在 body 上,stopPropagation 防止点击冒泡误触脚本行的选中
                 onClick: ({ key, domEvent }) => {
                   domEvent.stopPropagation()
-                  if (key === 'copy') void handleDuplicateScript(script)
-                  else if (key === 'delete') handleDeleteScript(script)
+                  if (key === 'delete') handleDeleteScript(script)
                 }
               }}
             >

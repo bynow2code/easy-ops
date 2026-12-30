@@ -343,13 +343,13 @@ describe('行右键菜单', () => {
     fireEvent.click(row.querySelector('button[aria-label="更多操作"]') as HTMLElement)
     await waitFor(() => expect(visibleDropdownCount()).toBe(1))
 
-    // 3. 点内层菜单里的「复制」
+    // 3. 点内层 ⋯ 菜单里的菜单项(复制已移到行内按钮,⋯ 菜单只剩「删除」)
     const panels = [...document.querySelectorAll('.ant-dropdown')] as HTMLElement[]
     const innerPanel = panels[panels.length - 1]
-    const copyItem = [...innerPanel.querySelectorAll('.ant-dropdown-menu-item')].find(
-      (el) => el.textContent === '复制'
+    const delItem = [...innerPanel.querySelectorAll('.ant-dropdown-menu-item')].find(
+      (el) => el.textContent === '删除'
     ) as HTMLElement
-    fireEvent.click(copyItem)
+    fireEvent.click(delItem)
 
     // 4. 两个菜单都应关闭 —— 修复前这里会残留 1 个(外层右键菜单)
     await waitFor(() => expect(visibleDropdownCount()).toBe(0))
@@ -659,10 +659,8 @@ describe('菜单互斥', () => {
     fireEvent.click(scriptRow('脚本A2').querySelector('button[aria-label="更多操作"]') as HTMLElement)
 
     // 3. 互斥:右键菜单被关,恰好只剩 1 个
-    //    为什么不断言「剩下的是哪一个菜单」:脚本行**单条**右键菜单的 items
-    //    就是同一个 scriptMenuItems 数组(['复制','删除']),与 ⋯ 菜单逐字相同
-    //    (Sidebar.tsx:736 `: scriptMenuItems`)。文案无法区分,而 className/位置
-    //    按项目教训也不可作为行为证据。故本用例只断言**数量收敛为 1**
+    //    为什么不断言「剩下的是哪一个菜单」:沿用本文件菜单互斥口径,
+    //    className/位置按项目教训也不作为行为证据。故本用例只断言**数量收敛为 1**
     //    —— 这就足以证明「右键菜单被关掉了一个」,因为改动前这里是 2。
     await waitFor(() => expect(visibleDropdownCount()).toBe(1))
   })
@@ -675,7 +673,6 @@ describe('菜单互斥', () => {
 
     await openContextMenuAndReadItems(scriptRow('脚本A2'))
 
-    // 同上:两个菜单文案相同,只断言数量收敛(改动前为 2)
     await waitFor(() => expect(visibleDropdownCount()).toBe(1))
   })
 
@@ -747,7 +744,6 @@ describe('菜单互斥', () => {
     // 右键分组头:⋯ 菜单(分组行)应被关掉
     // 这里**可以**断文案:分组行 ⋯ 菜单是 groupMenuItems(['新建子分组','重命名','删除分组']),
     // 脚本行右键菜单是 scriptMenuItems(['复制','删除']) —— 两者不重叠,可区分。
-    // (对比:脚本行 ⋯ 与脚本行右键文案相同,那两条用例只能断言数量。)
     await openContextMenuAndReadItems(groupHead('目录A'))
 
     await waitFor(() => expect(visibleDropdownCount()).toBe(1))
