@@ -91,7 +91,7 @@ By default it's set to **Auto**, following your system language (Chinese systems
 Yes. You can run scripts other people give you, or ask DeepSeek / Doubao in the panel to write one for your task and paste its answer into Scriptman to run with one click. Just make sure you trust where a script comes from before running it.
 
 **How do scripts run on Windows?**
-Scriptman automatically looks for Git Bash and WSL (Windows Subsystem for Linux) on your computer. If either is installed, common bash scripts run out of the box. You can also pick a different shell for an individual script, or add a custom path in Settings. It's not meant for `.bat` or PowerShell scripts.
+**Git Bash** is the easiest option: it comes bundled with Git for Windows, so once Git is installed you can run bash scripts right away. **WSL (Windows Subsystem for Linux)** also works, but you need to install both the WSL subsystem and at least one Linux distro first (for example, run `wsl --install` in an administrator PowerShell window and restart when prompted). Scriptman detects both automatically and prefers Git Bash by default when you haven't picked a shell yourself. You can also pick a shell for an individual script, or add a custom path in Settings. It's not meant for `.bat` or PowerShell scripts.
 
 **I clicked Run and nothing appeared for a few seconds. Is it stuck?**
 When a new terminal opens, it first loads your personal terminal startup settings (such as nvm, a Node.js version switcher). If those take a few seconds to initialise, the first prompt is just slow to appear — give it a moment.

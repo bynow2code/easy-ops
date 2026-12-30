@@ -93,7 +93,7 @@ xattr -dr com.apple.quarantine /Applications/Scriptman.app
 可以。你可以直接运行别人给你的脚本内容；也可以把需求告诉面板里的 DeepSeek 或 Doubao，让它帮你写好脚本，把内容粘回 Scriptman 保存后就能一键运行。运行别人写的脚本前，请确认来源可靠。
 
 **在 Windows 上怎么跑 bash 脚本？**
-Scriptman 会自动检测电脑上的 Git Bash 和 WSL（Windows 的 Linux 子系统），装了其中之一就能直接运行常见的 bash 脚本。你也可以在新建或编辑脚本时单独指定运行方式，或在设置里添加自定义路径。它不适合用来运行 `.bat` 或 PowerShell 脚本。
+推荐用 **Git Bash**，最省事：安装 Git for Windows 时会自带，装好后就能直接跑 bash 脚本。也可以用 **WSL（Windows 的 Linux 子系统）**，但需要你先装好 WSL 子系统和至少一个 Linux 发行版（例如在管理员 PowerShell 里运行 `wsl --install`，按提示重启电脑）。Scriptman 会自动检测这两者；都装了且没有单独指定时，默认优先用 Git Bash。你也可以在新建或编辑脚本时单独指定运行方式，或在设置里添加自定义路径。它不适合用来运行 `.bat` 或 PowerShell 脚本。
 
 **点了运行，终端怎么安静了好几秒？**
 每次新开终端时，软件都会先加载你终端的个人启动配置（比如自动切换 Node 版本的 nvm 等工具）。如果这些配置比较重，可能要等上五六秒才出现命令提示符并开始跑，稍等一下即可，不是卡死。
